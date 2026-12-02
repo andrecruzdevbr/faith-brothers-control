@@ -42,7 +42,11 @@ import {
   formatPendingPlanChangeLabel,
   formatPlanCurrentLabel,
 } from "@/lib/plans";
-import { formatAgeDisplay, formatBirthDateDisplay } from "@/lib/student-age";
+import { formatAgeDisplay, formatBirthDateDisplay, getAgeYears } from "@/lib/student-age";
+import { needsAdminCommercialDefinition } from "@/lib/commercial-terms";
+import { consentDisplayStatus, consentStatusClass } from "@/lib/image-consent";
+import { EnrollmentCommercialDialog } from "@/components/EnrollmentCommercialDialog";
+import { ImageConsentAdminPanel } from "@/components/ImageConsentAdminPanel";
 import type { Enums } from "@/integrations/supabase/types";
 
 type PendingPlanChangeRow = {
@@ -167,6 +171,22 @@ const Alunos = () => {
       training_days_per_week?: number | null;
     } | null;
   } | null>(null);
+  const [consentFilter, setConsentFilter] = useState("todos");
+  const [ageFilter, setAgeFilter] = useState("todos");
+  const [consentStudent, setConsentStudent] = useState<{
+    id: string;
+    full_name: string;
+    birth_date?: string | null;
+    guardian_name?: string | null;
+  } | null>(null);
+  const [commercialStudent, setCommercialStudent] = useState<{
+    id: string;
+    full_name: string;
+    birth_date?: string | null;
+    belt?: string | null;
+    guardian_name?: string | null;
+    registration_audience?: string | null;
+  } | null>(null);
   const [veteranPeriodStudent, setVeteranPeriodStudent] = useState<{
     id: string;
     full_name: string;
@@ -209,6 +229,80 @@ const Alunos = () => {
     queryKey: ["student-tax-masked", academyId, studentIds.join(",")],
     enabled: !!academyId && isStaff && studentIds.length > 0,
     queryFn: () => fetchMaskedTaxIdMap(academyId!, studentIds),
+  });
+
+  const { data: consentSummary } = useQuery({
+    queryKey: ["image-consent-summary", academyId],
+    enabled: !!academyId && isAdmin,
+    queryFn: async () => {
+      const { data, error } = await (supabase as unknown as {
+        rpc: (fn: string, args: Record<string, string>) => Promise<{ data: Record<string, number> | null; error: { message: string } | null }>;
+      }).rpc("image_consent_summary", { _academy_id: academyId! });
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const { data: consentByStudent } = useQuery({
+    queryKey: ["image-consent-page", studentIds.join(",")],
+    enabled: isStaff && studentIds.length > 0,
+    queryFn: async () => {
+      const db = supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => {
+            in: (column: string, values: string[]) => {
+              order: (column: string, options: { ascending: boolean }) => Promise<{
+                data: Array<Record<string, string>> | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
+      };
+      const consents = await db
+        .from("student_image_consents")
+        .select("id, student_id, decision, actor_role, verification_status, created_at")
+        .in("student_id", studentIds)
+        .order("created_at", { ascending: false });
+      const events = await db
+        .from("image_consent_events")
+        .select("consent_id, student_id, event_type, created_at")
+        .in("student_id", studentIds)
+        .order("created_at", { ascending: false });
+      if (consents.error) throw new Error(consents.error.message);
+      if (events.error) throw new Error(events.error.message);
+      const map = new Map<string, string>();
+      for (const id of studentIds) {
+        const latest = (consents.data ?? []).find((row) => row.student_id === id);
+        const student = students.find((row) => row.id === id);
+        const revoked = latest
+          ? (events.data ?? []).find((event) => event.consent_id === latest.id && event.event_type === "revogacao")
+          : null;
+        map.set(id, consentDisplayStatus({
+          latest: latest
+            ? {
+                id: latest.id,
+                decision: latest.decision as "autorizado" | "nao_autorizado",
+                actorRole: latest.actor_role as "aluno" | "responsavel",
+                verificationStatus: latest.verification_status as "pendente_validacao" | "autenticado" | "validado_admin",
+                createdAt: latest.created_at,
+                revokedAt: revoked?.created_at ?? null,
+              }
+            : null,
+          birthDate: student?.birth_date,
+        }).status);
+      }
+      return map;
+    },
+  });
+
+  const visibleStudents = students.filter((aluno) => {
+    const status = consentByStudent?.get(aluno.id) ?? "SEM REGISTRO DE AUTORIZAÇÃO";
+    if (consentFilter !== "todos" && status !== consentFilter) return false;
+    const age = aluno.birth_date ? getAgeYears(aluno.birth_date) : null;
+    if (ageFilter === "adultos" && !(age !== null && age >= 18)) return false;
+    if (ageFilter === "menores" && !(age !== null && age < 18)) return false;
+    return true;
   });
 
   const { data: pendingPlanMap } = useQuery({
@@ -359,6 +453,55 @@ const Alunos = () => {
         ) : null}
       </div>
 
+      {isAdmin && consentSummary ? (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          {[
+            ["Alunos", consentSummary.total],
+            ["Autorizado", consentSummary.autorizado],
+            ["Sem autorização", consentSummary.sem_autorizacao],
+            ["Revogado", consentSummary.revogado],
+            ["Pendências", consentSummary.pendente],
+            ["Menores", consentSummary.menores],
+            ["Menores sem autorização", consentSummary.menores_sem_autorizacao_comprovada],
+          ].map(([label, value]) => (
+            <div key={String(label)} className="rounded-xl border border-border bg-card p-3">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="text-lg font-semibold">{value ?? 0}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <label className="text-sm">
+          Autorização de imagem
+          <select
+            className="mt-1 h-11 w-full rounded-md border border-input bg-card px-3"
+            value={consentFilter}
+            onChange={(event) => setConsentFilter(event.target.value)}
+          >
+            <option value="todos">Todas</option>
+            <option value="AUTORIZADO">Autorizado</option>
+            <option value="NÃO AUTORIZADO">Não autorizado</option>
+            <option value="REVOGADO">Revogado</option>
+            <option value="PENDENTE DE VALIDAÇÃO">Pendente de validação</option>
+            <option value="SEM REGISTRO DE AUTORIZAÇÃO">Sem registro</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          Faixa etária
+          <select
+            className="mt-1 h-11 w-full rounded-md border border-input bg-card px-3"
+            value={ageFilter}
+            onChange={(event) => setAgeFilter(event.target.value)}
+          >
+            <option value="todos">Todos</option>
+            <option value="adultos">Adultos</option>
+            <option value="menores">Menores de idade</option>
+          </select>
+        </label>
+      </div>
+
       <div className="relative flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
@@ -393,7 +536,7 @@ const Alunos = () => {
           <p className="p-8 text-center text-sm text-muted-foreground">Nenhum aluno encontrado.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[48rem]">
               <thead>
                 <tr className="border-b border-border bg-secondary/50">
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Aluno</th>
@@ -405,6 +548,7 @@ const Alunos = () => {
                     <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">CPF/CNPJ</th>
                   )}
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Financeiro</th>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Imagem</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
                   {isStaff && (
                     <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Ações</th>
@@ -412,7 +556,8 @@ const Alunos = () => {
                 </tr>
               </thead>
               <tbody>
-                {students.map((aluno) => {
+                {visibleStudents.map((aluno) => {
+                  const imageStatus = consentByStudent?.get(aluno.id) ?? "SEM REGISTRO DE AUTORIZAÇÃO";
                   const plan = Array.isArray(aluno.plans) ? aluno.plans[0] : aluno.plans;
                   const fin = financialMapError ? undefined : financialMap?.get(aluno.id);
                   const badge = financialMapError
@@ -491,6 +636,11 @@ const Alunos = () => {
                         <span className={`text-xs font-medium px-2 py-1 rounded-full ${badge.class}`}>{badge.label}</span>
                       </td>
                       <td className="px-4 py-3">
+                        <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${consentStatusClass(imageStatus)}`}>
+                          {imageStatus}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
                         <span className={`text-xs font-medium px-2 py-1 rounded-full ${
                           aluno.status === "ativo"
                             ? "text-success bg-success/10"
@@ -513,6 +663,19 @@ const Alunos = () => {
                       {isStaff && (
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-11"
+                              onClick={() => setConsentStudent({
+                                id: aluno.id,
+                                full_name: aluno.full_name,
+                                birth_date: aluno.birth_date,
+                                guardian_name: aluno.guardian_name,
+                              })}
+                            >
+                              Termos
+                            </Button>
                             <Button
                               size="sm"
                               variant="outline"
@@ -601,13 +764,29 @@ const Alunos = () => {
                                     size="sm"
                                     className="gradient-primary text-primary-foreground h-8 gap-1"
                                     disabled={approvingId === aluno.id}
-                                    onClick={() =>
+                                    onClick={() => {
+                                      const pending = {
+                                        status: aluno.status,
+                                        approved_at: (aluno as { approved_at?: string | null }).approved_at,
+                                        plan_id: aluno.plan_id,
+                                        registration_audience: (aluno as { registration_audience?: string | null }).registration_audience,
+                                        requested_training_days: (aluno as { requested_training_days?: number | null }).requested_training_days,
+                                      };
+                                      if (needsAdminCommercialDefinition(pending)) {
+                                        setCommercialStudent({
+                                          id: aluno.id,
+                                          full_name: aluno.full_name,
+                                          birth_date: aluno.birth_date,
+                                          belt: aluno.belt,
+                                          guardian_name: aluno.guardian_name,
+                                          registration_audience: pending.registration_audience,
+                                        });
+                                        return;
+                                      }
                                       void handleApprove(aluno.id, true, {
-                                        isVeteran:
-                                          (aluno as { registration_audience?: string | null })
-                                            .registration_audience === "veterano",
-                                      })
-                                    }
+                                        isVeteran: pending.registration_audience === "veterano",
+                                      });
+                                    }}
                                   >
                                     {approvingId === aluno.id ? (
                                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -814,6 +993,28 @@ const Alunos = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <ImageConsentAdminPanel
+        open={!!consentStudent}
+        student={consentStudent}
+        onOpenChange={(open) => {
+          if (!open) setConsentStudent(null);
+        }}
+      />
+
+      <EnrollmentCommercialDialog
+        open={!!commercialStudent}
+        student={commercialStudent}
+        onOpenChange={(open) => {
+          if (!open) setCommercialStudent(null);
+        }}
+        onApproved={async (studentId) => {
+          await handleApprove(studentId, true, {
+            isVeteran: commercialStudent?.registration_audience === "veterano",
+          });
+          setCommercialStudent(null);
+        }}
+      />
 
       <Dialog
         open={!!veteranPeriodStudent}

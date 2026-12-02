@@ -10,11 +10,13 @@ import { useToast } from "@/hooks/use-toast";
 import { formatWhatsapp } from "@/lib/whatsapp-auth";
 import { StudentBillingTaxIdEditor } from "@/components/StudentBillingTaxIdEditor";
 import { StudentContractOverview } from "@/components/StudentContractOverview";
+import { StudentImageConsentCard } from "@/components/StudentImageConsentCard";
 
 const MeuPerfil = () => {
   const { user, isAluno } = useAuth();
   const { toast } = useToast();
   const [studentId, setStudentId] = useState<string | null>(null);
+  const [birthDate, setBirthDate] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -24,10 +26,13 @@ const MeuPerfil = () => {
     if (!isAluno || !user?.id) return;
     void supabase
       .from("students")
-      .select("id")
+      .select("id, birth_date")
       .eq("profile_user_id", user.id)
       .maybeSingle()
-      .then(({ data }) => setStudentId(data?.id ?? null));
+      .then(({ data }) => {
+        setStudentId(data?.id ?? null);
+        setBirthDate(data?.birth_date ?? null);
+      });
   }, [isAluno, user?.id]);
 
   const handleChangePassword = async () => {
@@ -117,6 +122,11 @@ const MeuPerfil = () => {
       {isAluno && studentId && (
         <>
           <StudentContractOverview studentId={studentId} />
+          <StudentImageConsentCard
+            studentId={studentId}
+            birthDate={birthDate}
+            studentName={user?.nome}
+          />
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}

@@ -75,6 +75,7 @@ export function validatePractitionerSports(input: {
   degrees?: number | null;
   trainingDays: number;
   label?: string;
+  requireFrequency?: boolean;
 }): string | null {
   const label = input.label ?? "praticante";
   if (!isValidBelt(input.belt)) {
@@ -85,7 +86,7 @@ export function validatePractitionerSports(input: {
   if (!isValidDegrees(degrees)) {
     return `Quantidade de graus inválida (0 a ${MAX_BELT_DEGREES}).`;
   }
-  if (input.trainingDays < 1 || input.trainingDays > 7) {
+  if (input.requireFrequency !== false && (input.trainingDays < 1 || input.trainingDays > 7)) {
     return `Frequência semanal de cada ${label} deve ser entre 1 e 7.`;
   }
   return null;
@@ -117,6 +118,7 @@ export function validateFamilyWizardMembers(
     responsibleTrains?: boolean | null;
     financialResponsibleName?: string | null;
     expectedPractitionerCount?: number | null;
+    requireFrequency?: boolean;
   },
 ): { ok: true } | { ok: false; error: string } {
   const responsibleTrains = options?.responsibleTrains === true;
@@ -148,6 +150,7 @@ export function validateFamilyWizardMembers(
         degrees: 0,
         trainingDays: m.trainingDays,
         label: "integrante vinculado",
+        requireFrequency: options?.requireFrequency,
       });
       if (sports) return { ok: false, error: sports };
       continue;
@@ -183,6 +186,7 @@ export function validateFamilyWizardMembers(
       degrees: 0,
       trainingDays: m.trainingDays,
       label: "integrante",
+      requireFrequency: options?.requireFrequency,
     });
     if (sports) return { ok: false, error: sports };
   }

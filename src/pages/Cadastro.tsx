@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -12,31 +12,20 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { callEdgeFunction, formatCurrency } from "@/lib/api";
+import { callEdgeFunction } from "@/lib/api";
 import { getHomePath } from "@/lib/access";
 import { isValidBrazilianWhatsapp, normalizeWhatsapp } from "@/lib/whatsapp-auth";
 import { isValidTaxId, normalizeTaxId } from "@/lib/tax-id";
-import { type PlanOption } from "@/lib/plans";
 import { isPublicFamilySignupEnabled } from "@/lib/family-catalog-flags";
 import { isMinor, validateStudentBirthFields } from "@/lib/student-age";
-import {
-  buildCoverageMonths,
-  estimatedInstallmentAmount,
-  formatCoverageMonthLabel,
-  planDisplayTotal,
-  resolveInstallments,
-  type PrepaidPaymentMethod,
-} from "@/lib/prepaid-contracts";
-import {
-  NEW_STUDENT_PAYMENT_LABELS,
-  VETERAN_DAY_OPTIONS,
-  filterPlansForRegistrationAudience,
-  paymentMethodsForNewStudentPlan,
-  requiresAdminPaymentConfirmation,
-  type RegistrationAudience,
-} from "@/lib/registration-flows";
+import type { RegistrationAudience } from "@/lib/registration-flows";
 import { FamilyRegistrationWizard } from "@/components/family/FamilyRegistrationWizard";
-import { NewStudentPlanAccordion } from "@/components/NewStudentPlanAccordion";
+import {
+  ImageConsentFields,
+  emptyImageConsentForm,
+  type ImageConsentFormValue,
+} from "@/components/ImageConsentFields";
+import { IMAGE_CONSENT_VERSION, validateConsentSubmission } from "@/lib/image-consent";
 
 const BELTS = [
   "Branca",
@@ -63,24 +52,18 @@ const signupSchema = z
     birthDate: z.string().min(1, "Informe a data de nascimento."),
     guardianName: z.string().trim().max(120).optional().or(z.literal("")),
     academyId: z.string().uuid("Selecione uma academia"),
-    planId: z.string().uuid("Selecione o plano desejado").optional().or(z.literal("")),
     billingTaxId: z.string().trim().optional().or(z.literal("")),
     belt: z.string().optional(),
     password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres").max(100),
     confirmPassword: z.string().min(8).max(100),
     contractType: z.enum(["individual", "familiar"]),
     registrationAudience: z.enum(["new_student", "veterano"]).optional(),
-    trainingDays: z.enum(["2", "3", "5"]).optional(),
     familyMode: z.enum(["create", "join"]).optional(),
     familyName: z.string().trim().max(120).optional().or(z.literal("")),
     familyInviteCode: z.string().trim().max(20).optional().or(z.literal("")),
     familyRelationship: z.string().trim().max(40).optional().or(z.literal("")),
     estimatedMemberCount: z.string().optional().or(z.literal("")),
     financialResponsibleName: z.string().trim().max(120).optional().or(z.literal("")),
-    paymentMethod: z
-      .enum(["boleto", "cartao_credito", "cartao_debito", "pix", "dinheiro"])
-      .optional(),
-    installments: z.string().optional().or(z.literal("")),
   })
   .superRefine((data, ctx) => {
     const birthError = validateStudentBirthFields({
@@ -99,27 +82,6 @@ const signupSchema = z
         code: z.ZodIssueCode.custom,
         message: "Selecione se você é novo aluno ou veterano",
         path: ["registrationAudience"],
-      });
-    }
-    if (data.registrationAudience === "new_student" && !data.planId) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Selecione o plano desejado",
-        path: ["planId"],
-      });
-    }
-    if (data.registrationAudience === "new_student" && !data.paymentMethod) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Selecione a forma de pagamento",
-        path: ["paymentMethod"],
-      });
-    }
-    if (data.registrationAudience === "veterano" && !data.trainingDays) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Escolha 1, 2, 3 ou 5 dias",
-        path: ["trainingDays"],
       });
     }
   })
@@ -144,8 +106,8 @@ const Cadastro = () => {
   const [submitting, setSubmitting] = useState(false);
   const [academies, setAcademies] = useState<AcademyOption[]>([]);
   const [loadingAcademies, setLoadingAcademies] = useState(true);
-  const [plans, setPlans] = useState<PlanOption[]>([]);
-  const [loadingPlans, setLoadingPlans] = useState(false);
+  const [consent, setConsent] = useState<ImageConsentFormValue>(emptyImageConsentForm);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   const form = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
@@ -155,44 +117,29 @@ const Cadastro = () => {
       birthDate: "",
       guardianName: "",
       academyId: "",
-      planId: "",
       billingTaxId: "",
       belt: "Branca",
       password: "",
       confirmPassword: "",
       contractType: "individual",
       registrationAudience: undefined,
-      trainingDays: undefined,
       familyMode: "create",
       familyName: "",
       familyInviteCode: "",
       familyRelationship: "responsável",
       estimatedMemberCount: "3",
       financialResponsibleName: "",
-      paymentMethod: undefined,
-      installments: "1",
     },
   });
 
   const selectedAcademyId = form.watch("academyId");
-  const selectedPlanId = form.watch("planId");
   const birthDateWatch = form.watch("birthDate");
   const contractType = form.watch("contractType");
   const registrationAudience = form.watch("registrationAudience") as RegistrationAudience | undefined;
-  const paymentMethod = form.watch("paymentMethod");
-  const installmentsWatch = form.watch("installments");
   const showGuardianRequired = !!birthDateWatch && isMinor(birthDateWatch);
 
   /** Public family signup needs both commercial flags (family + prepaid catalog). */
   const familyPlansAvailable = academies.some((a) => isPublicFamilySignupEnabled(a));
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId);
-  const paymentMethodOptions = useMemo(
-    () => paymentMethodsForNewStudentPlan(selectedPlan),
-    [selectedPlan],
-  );
-  const isNewStudent = registrationAudience === "new_student";
-  const isVeteran = registrationAudience === "veterano";
-  const needsCardConfirm = requiresAdminPaymentConfirmation(paymentMethod);
   const requireTaxId = true;
 
   useEffect(() => {
@@ -208,78 +155,6 @@ const Cadastro = () => {
     void loadAcademies();
   }, [toast]);
 
-  useEffect(() => {
-    form.setValue("planId", "");
-    if (!selectedAcademyId || !isNewStudent) {
-      setPlans([]);
-      setLoadingPlans(false);
-      return;
-    }
-
-    let cancelled = false;
-    const loadPlans = async () => {
-      setLoadingPlans(true);
-      const { data, error } = await supabase.rpc("get_public_active_plans", {
-        _academy_id: selectedAcademyId,
-        _audience: "new_student",
-      });
-      if (cancelled) return;
-      if (error) {
-        // Fallback while migration with _audience is not applied yet
-        const fallback = await supabase.rpc("get_public_active_plans", {
-          _academy_id: selectedAcademyId,
-        });
-        if (fallback.error) {
-          toast({
-            title: "Não foi possível carregar os planos",
-            description: fallback.error.message,
-            variant: "destructive",
-          });
-          setPlans([]);
-        } else {
-          const mapped = (fallback.data ?? []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            monthly_price: Number(p.monthly_price),
-            training_days_per_week: p.training_days_per_week,
-            audience: (p as PlanOption).audience,
-            plan_kind: (p as PlanOption).plan_kind,
-            duration_months: (p as PlanOption).duration_months ?? 1,
-            reference_monthly_price: (p as PlanOption).reference_monthly_price,
-            package_total_amount: (p as PlanOption).package_total_amount,
-            billing_mode: (p as PlanOption).billing_mode ?? "asaas_monthly",
-            allows_installments: (p as PlanOption).allows_installments ?? false,
-            max_installments: (p as PlanOption).max_installments ?? 1,
-            description: (p as PlanOption).description,
-          }));
-          setPlans(filterPlansForRegistrationAudience(mapped, "new_student"));
-        }
-      } else {
-        setPlans(
-          (data ?? []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            monthly_price: Number(p.monthly_price),
-            training_days_per_week: p.training_days_per_week,
-            audience: (p as PlanOption).audience,
-            plan_kind: (p as PlanOption).plan_kind,
-            duration_months: (p as PlanOption).duration_months ?? 1,
-            reference_monthly_price: (p as PlanOption).reference_monthly_price,
-            package_total_amount: (p as PlanOption).package_total_amount,
-            billing_mode: (p as PlanOption).billing_mode ?? "asaas_monthly",
-            allows_installments: (p as PlanOption).allows_installments ?? false,
-            max_installments: (p as PlanOption).max_installments ?? 1,
-            description: (p as PlanOption).description,
-          })),
-        );
-      }
-      setLoadingPlans(false);
-    };
-    void loadPlans();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedAcademyId, isNewStudent, form, toast]);
 
   useEffect(() => {
     if (!loadingAcademies && !familyPlansAvailable && contractType === "familiar") {
@@ -295,53 +170,6 @@ const Cadastro = () => {
     }
   }, [loadingAcademies, academies, selectedAcademyId, form]);
 
-  useEffect(() => {
-    if (!paymentMethod) return;
-    if (!paymentMethodOptions.includes(paymentMethod)) {
-      form.setValue("paymentMethod", undefined);
-    }
-  }, [paymentMethod, paymentMethodOptions, form]);
-
-  useEffect(() => {
-    if (!isNewStudent) {
-      form.setValue("paymentMethod", undefined);
-      form.setValue("installments", "1");
-    }
-  }, [isNewStudent, form]);
-
-  useEffect(() => {
-    form.setValue("planId", "");
-    form.setValue("trainingDays", undefined);
-    form.setValue("paymentMethod", undefined);
-    form.setValue("installments", "1");
-  }, [registrationAudience, form]);
-
-  const installmentInfo = useMemo(() => {
-    if (!needsCardConfirm || !selectedPlan || !paymentMethod || paymentMethod === "boleto") {
-      return null;
-    }
-    const total = planDisplayTotal(selectedPlan);
-    const maxInstallments = Math.max(
-      1,
-      Number(selectedPlan.max_installments ?? (isNewStudent ? 12 : 1)),
-    );
-    const resolved = resolveInstallments({
-      paymentMethod: paymentMethod as PrepaidPaymentMethod,
-      requestedInstallments: Number(installmentsWatch || 1),
-      allowsInstallments: paymentMethod === "cartao_credito",
-      maxInstallments,
-    });
-    return {
-      total,
-      installments: resolved.installments,
-      error: resolved.error,
-      parcel: estimatedInstallmentAmount(total, resolved.installments),
-      months: buildCoverageMonths(
-        new Date().toISOString().slice(0, 10),
-        Number(selectedPlan.duration_months ?? (isNewStudent ? 1 : 0)),
-      ),
-    };
-  }, [needsCardConfirm, selectedPlan, paymentMethod, installmentsWatch, isNewStudent]);
 
   if (!loading && isAuthenticated) {
     return <Navigate to={getHomePath(roles)} replace />;
@@ -362,26 +190,21 @@ const Cadastro = () => {
       form.setError("registrationAudience", { message: "Selecione o tipo de aluno" });
       return;
     }
-
-    let installments = 1;
-    if (
-      audience === "new_student" &&
-      values.paymentMethod &&
-      values.paymentMethod !== "boleto" &&
-      selectedPlan
-    ) {
-      const resolved = resolveInstallments({
-        paymentMethod: values.paymentMethod as PrepaidPaymentMethod,
-        requestedInstallments: Number(values.installments || 1),
-        allowsInstallments: values.paymentMethod === "cartao_credito",
-        maxInstallments: Math.max(1, Number(selectedPlan.max_installments ?? 12)),
-      });
-      if (resolved.error) {
-        form.setError("installments", { message: resolved.error });
-        return;
-      }
-      installments = resolved.installments;
+    const consentIssue = validateConsentSubmission({
+      birthDate: values.birthDate,
+      readConfirmed: consent.readConfirmed,
+      decision: consent.decision,
+      termVersion: IMAGE_CONSENT_VERSION,
+      actorRole: isMinor(values.birthDate) ? "responsavel" : "aluno",
+      actorName: isMinor(values.birthDate) ? consent.actorName || values.guardianName : values.fullName,
+      relationship: consent.relationship,
+      legalAuthorityConfirmed: consent.legalAuthorityConfirmed,
+    });
+    if (consentIssue) {
+      setConsentError(consentIssue);
+      return;
     }
+    setConsentError(null);
 
     setSubmitting(true);
     const whatsapp = normalizeWhatsapp(values.whatsapp);
@@ -396,20 +219,25 @@ const Cadastro = () => {
           academy_id: values.academyId,
           belt: values.belt || "Branca",
           billing_tax_id: values.billingTaxId ? normalizeTaxId(values.billingTaxId) : null,
-          plan_id: audience === "veterano" ? null : values.planId,
+          plan_id: null,
           birth_date: values.birthDate,
           guardian_name: values.guardianName?.trim() || null,
-          payment_method: audience === "new_student" ? values.paymentMethod : null,
-          installments:
-            audience === "new_student" && values.paymentMethod !== "boleto"
-              ? installments
-              : null,
+          payment_method: null,
+          installments: null,
           registration_audience: audience,
-          requested_training_days:
-            audience === "veterano" && values.trainingDays
-              ? Number(values.trainingDays)
-              : null,
+          requested_training_days: null,
           contract_type: "individual",
+          image_consent: {
+            read_confirmed: true,
+            decision: consent.decision,
+            term_version: IMAGE_CONSENT_VERSION,
+            actor_name: isMinor(values.birthDate) ? consent.actorName.trim() : values.fullName.trim(),
+            actor_role: isMinor(values.birthDate) ? "responsavel" : "aluno",
+            relationship: consent.relationship.trim() || null,
+            document: consent.document || null,
+            contact: consent.contact.trim() || values.whatsapp,
+            legal_authority_confirmed: isMinor(values.birthDate) ? consent.legalAuthorityConfirmed : false,
+          },
         },
         { requireAuth: false },
       );
@@ -417,11 +245,7 @@ const Cadastro = () => {
       toast({
         title: "Cadastro realizado",
         description:
-          audience === "veterano"
-            ? "Cadastro enviado para análise. Após aprovação, a academia pedirá mensal, semestral ou anual."
-            : needsCardConfirm
-              ? "Cadastro pendente. O pagamento na maquininha só libera após o administrador confirmar."
-              : "Cadastro pendente de revisão. Você receberá WhatsApp de confirmação de recebimento.",
+          "Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.",
       });
       navigate("/login", { replace: true });
     } catch (err) {
@@ -436,19 +260,12 @@ const Cadastro = () => {
     }
   };
 
-  const noActivePlans =
-    isNewStudent && !!selectedAcademyId && !loadingPlans && plans.length === 0;
-  const showCreditInstallments = paymentMethod === "cartao_credito";
-  const submitDisabled =
-    submitting ||
-    loadingAcademies ||
-    (isNewStudent && (loadingPlans || noActivePlans)) ||
-    !registrationAudience;
+  const submitDisabled = submitting || loadingAcademies || !registrationAudience;
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
+    <div className="min-h-dvh bg-background flex items-center justify-center px-4 py-6 sm:py-10">
       <div className="mx-auto w-full max-w-lg rounded-3xl border border-border bg-card shadow-card overflow-hidden">
-        <section className="gradient-primary p-8 text-primary-foreground text-center">
+        <section className="gradient-primary p-4 text-primary-foreground text-center sm:p-8">
           <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground/80">Faith Brothers</p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-wide">Cadastro de Aluno</h1>
           <p className="mt-2 text-sm text-primary-foreground/85">
@@ -456,7 +273,7 @@ const Cadastro = () => {
           </p>
         </section>
 
-        <section className="p-8">
+        <section className="p-4 sm:p-8">
           {!loadingAcademies && familyPlansAvailable ? (
             <div className="mb-6 space-y-3">
               <div className="space-y-1">
@@ -655,164 +472,17 @@ const Cadastro = () => {
                 )}
               />
 
-              {isNewStudent ? (
-                <FormField
-                  control={form.control}
-                  name="planId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="sr-only">Plano desejado</FormLabel>
-                      {!selectedAcademyId ? (
-                        <p className="text-sm text-muted-foreground">Selecione a academia primeiro.</p>
-                      ) : loadingPlans ? (
-                        <p className="text-sm text-muted-foreground">Carregando planos...</p>
-                      ) : noActivePlans ? (
-                        <p className="text-sm text-muted-foreground">Nenhum plano disponível.</p>
-                      ) : (
-                        <NewStudentPlanAccordion
-                          plans={plans}
-                          value={field.value}
-                          onChange={(planId) => {
-                            field.onChange(planId);
-                            form.setValue("paymentMethod", undefined);
-                            form.setValue("installments", "1");
-                          }}
-                        />
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        Valores oficiais do catálogo. Cadastro fica pendente de aprovação do ADM.
-                      </p>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+              <p className="rounded-xl border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">
+                Plano, frequência, vigência e pagamento não são escolhidos neste cadastro. A administração define as condições depois da análise.
+              </p>
 
-              {isVeteran ? (
-                <FormField
-                  control={form.control}
-                  name="trainingDays"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Frequência desejada</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="2, 3 ou 5 dias" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {VETERAN_DAY_OPTIONS.map((days) => (
-                            <SelectItem key={days} value={String(days)}>
-                              {`${days} dias por semana`}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground">
-                        Plano e forma de pagamento serão definidos somente após a aprovação do
-                        administrador. Nenhum preço é exibido nesta etapa.
-                      </p>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+              <ImageConsentFields
+                birthDate={birthDateWatch}
+                value={consent}
+                onChange={setConsent}
+                error={consentError}
+              />
 
-              {isNewStudent && selectedPlanId ? (
-                <>
-                  <FormField
-                    control={form.control}
-                    name="paymentMethod"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Forma de pagamento</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Selecione" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {paymentMethodOptions.map((method) => (
-                              <SelectItem key={method} value={method}>
-                                {NEW_STUDENT_PAYMENT_LABELS[method] ?? method}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {paymentMethod === "boleto" ? (
-                          <p className="text-xs text-muted-foreground">
-                            Fluxo Asaas: cobrança conforme calendário após aprovação do cadastro.
-                          </p>
-                        ) : needsCardConfirm ? (
-                          <p className="text-xs text-muted-foreground">
-                            Pagamento físico na maquininha. Só o administrador pode marcar como
-                            aprovado.
-                          </p>
-                        ) : null}
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {showCreditInstallments ? (
-                    <FormField
-                      control={form.control}
-                      name="installments"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Parcelas (maquininha)</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value || "1"}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {Array.from(
-                                {
-                                  length: Math.max(
-                                    1,
-                                    Number(selectedPlan?.max_installments ?? 12),
-                                  ),
-                                },
-                                (_, i) => i + 1,
-                              ).map((n) => (
-                                <SelectItem key={n} value={String(n)}>
-                                  {n}x
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  ) : null}
-
-                  {installmentInfo ? (
-                    <div className="rounded-xl border border-border bg-secondary/40 p-3 text-sm space-y-1">
-                      <p>
-                        Total: <strong>{formatCurrency(installmentInfo.total)}</strong>
-                      </p>
-                      <p>
-                        Parcelas (metadado): {installmentInfo.installments}x de{" "}
-                        {formatCurrency(installmentInfo.parcel)}
-                      </p>
-                      {installmentInfo.months.length > 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          Após confirmação do admin:{" "}
-                          {installmentInfo.months.map(formatCoverageMonthLabel).join(", ")}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
 
               <FormField
                 control={form.control}

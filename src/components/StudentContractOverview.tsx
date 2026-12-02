@@ -34,7 +34,7 @@ export function StudentContractOverview({ studentId }: Props) {
       const { data: studentRow, error: studentError } = await supabase
         .from("students")
         .select(
-          "id, full_name, birth_date, belt, degrees, status, approved_at, payment_review_status, registration_audience, requested_training_days, requested_payment_method, plan_id, plans(id, name, monthly_price, package_total_amount, duration_months, billing_mode, plan_kind, training_days_per_week, audience)",
+          "id, full_name, birth_date, belt, degrees, status, approved_at, payment_review_status, registration_audience, requested_training_days, requested_payment_method, requested_installments, contracted_total_amount, contracted_monthly_amount, plan_id, plans(id, name, monthly_price, package_total_amount, duration_months, billing_mode, plan_kind, training_days_per_week, audience)",
         )
         .eq("id", studentId)
         .maybeSingle();
@@ -240,6 +240,30 @@ export function StudentContractOverview({ studentId }: Props) {
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Plano</p>
           <p className="text-base font-semibold text-foreground">{view.planLabel}</p>
         </div>
+        {studentRow?.contracted_total_amount ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <p>
+              <span className="text-muted-foreground">Valor contratado:</span>{" "}
+              <span className="font-medium">{formatCurrency(Number(studentRow.contracted_total_amount))}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Referência mensal:</span>{" "}
+              <span className="font-medium">
+                {studentRow.contracted_monthly_amount
+                  ? formatCurrency(Number(studentRow.contracted_monthly_amount))
+                  : "—"}
+              </span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Forma de pagamento:</span>{" "}
+              <span className="font-medium">{studentRow.requested_payment_method ?? "—"}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Parcelas:</span>{" "}
+              <span className="font-medium">{studentRow.requested_installments ?? "—"}</span>
+            </p>
+          </div>
+        ) : null}
 
         <div className="grid gap-2 sm:grid-cols-2">
           <p>

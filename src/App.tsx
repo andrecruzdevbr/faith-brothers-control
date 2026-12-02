@@ -28,6 +28,7 @@ const MeuFinanceiro = lazy(() => import("./pages/MeuFinanceiro"));
 const MeuPerfil = lazy(() => import("./pages/MeuPerfil"));
 const MinhasTurmas = lazy(() => import("./pages/MinhasTurmas"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const AutorizacaoImagem = lazy(() => import("./pages/AutorizacaoImagem"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -74,6 +75,7 @@ const App = () => (
               <Route path="/login" element={<Login />} />
               <Route path="/cadastro" element={<Cadastro />} />
               <Route path="/recuperar-senha" element={<RecuperarSenha />} />
+              <Route path="/autorizacao-imagem/:token" element={<AutorizacaoImagem />} />
 
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<RoleHomeRedirect />} />

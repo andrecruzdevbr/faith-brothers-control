@@ -1,0 +1,243 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { buildConsentPdf, downloadConsentPdf } from "@/lib/consent-pdf";
+import {
+  consentDisplayStatus,
+  consentStatusClass,
+  type ImageConsentActorRole,
+  type ImageConsentDecision,
+  type ImageConsentVerification,
+  type StoredConsent,
+} from "@/lib/image-consent";
+import { formatAgeDisplay } from "@/lib/student-age";
+
+type ConsentRow = {
+  id: string;
+  actor_name: string;
+  actor_role: ImageConsentActorRole;
+  relationship: string | null;
+  decision: ImageConsentDecision;
+  term_version: string;
+  term_text: string;
+  content_hash: string;
+  verification_status: ImageConsentVerification;
+  origin: string;
+  created_at: string;
+};
+
+type EventRow = {
+  id: string;
+  consent_id: string | null;
+  event_type: string;
+  actor_name: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+type Props = {
+  open: boolean;
+  student: { id: string; full_name: string; birth_date?: string | null; guardian_name?: string | null } | null;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const studentId = student?.id ?? "";
+
+  const { data, refetch, isLoading } = useQuery({
+    queryKey: ["image-consent-student", studentId],
+    enabled: open && !!studentId,
+    queryFn: async () => {
+      const db = supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => {
+            eq: (column: string, value: string) => {
+              order: (column: string, options: { ascending: boolean }) => Promise<{
+                data: ConsentRow[] | EventRow[] | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
+      };
+      const consents = await db
+        .from("student_image_consents")
+        .select("id, actor_name, actor_role, relationship, decision, term_version, term_text, content_hash, verification_status, origin, created_at")
+        .eq("student_id", studentId)
+        .order("created_at", { ascending: false });
+      if (consents.error) throw new Error(consents.error.message);
+      const events = await db
+        .from("image_consent_events")
+        .select("id, consent_id, event_type, actor_name, notes, created_at")
+        .eq("student_id", studentId)
+        .order("created_at", { ascending: false });
+      if (events.error) throw new Error(events.error.message);
+      return {
+        consents: (consents.data ?? []) as ConsentRow[],
+        events: (events.data ?? []) as EventRow[],
+      };
+    },
+  });
+
+  const latest = data?.consents[0] ?? null;
+  const revokedAt = latest
+    ? data?.events.find((event) => event.consent_id === latest.id && event.event_type === "revogacao")?.created_at
+    : null;
+  const stored: StoredConsent | null = latest
+    ? {
+        id: latest.id,
+        decision: latest.decision,
+        actorRole: latest.actor_role,
+        verificationStatus: latest.verification_status,
+        createdAt: latest.created_at,
+        revokedAt,
+      }
+    : null;
+  const display = consentDisplayStatus({ latest: stored, birthDate: student?.birth_date });
+
+  const run = async (title: string, action: () => Promise<{ error: { message: string } | null; data?: unknown }>) => {
+    const { error, data: result } = await action();
+    if (error) {
+      toast({ title, description: error.message, variant: "destructive" });
+      return result;
+    }
+    await refetch();
+    await queryClient.invalidateQueries({ queryKey: ["image-consent-summary"] });
+    toast({ title });
+    return result;
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>TERMOS E AUTORIZAÇÕES</DialogTitle>
+          <DialogDescription>
+            Consulta da manifestação registrada. A recusa não impede matrícula, plano ou participação.
+          </DialogDescription>
+        </DialogHeader>
+        {!student ? null : isLoading ? (
+          <p className="text-sm text-muted-foreground">Carregando histórico…</p>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <p>
+              <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${consentStatusClass(display.status)}`}>
+                {display.status}
+              </span>
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <p><span className="text-muted-foreground">Aluno:</span> {student.full_name}</p>
+              <p><span className="text-muted-foreground">Idade:</span> {formatAgeDisplay(student.birth_date)}</p>
+              <p><span className="text-muted-foreground">Responsável legal:</span> {latest?.actor_role === "responsavel" ? latest.actor_name : student.guardian_name || "—"}</p>
+              <p><span className="text-muted-foreground">Manifestação:</span> {latest ? new Date(latest.created_at).toLocaleString("pt-BR") : "—"}</p>
+              <p><span className="text-muted-foreground">Versão:</span> {latest?.term_version ?? "—"}</p>
+              <p><span className="text-muted-foreground">Verificação:</span> {latest?.verification_status ?? "sem registro"}</p>
+            </div>
+            {display.conservativeReason ? <p className="text-xs text-muted-foreground">{display.conservativeReason}</p> : null}
+            {latest ? (
+              <div className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border p-3 text-xs">
+                {latest.term_text}
+              </div>
+            ) : (
+              <p>SEM REGISTRO DE AUTORIZAÇÃO. Nenhuma decisão foi presumida.</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!latest}
+                onClick={() => {
+                  if (!latest) return;
+                  const bytes = buildConsentPdf({
+                    consentId: latest.id,
+                    studentName: student.full_name,
+                    guardianName: latest.actor_role === "responsavel" ? latest.actor_name : null,
+                    relationship: latest.relationship,
+                    decisionLabel: latest.decision === "autorizado" ? "AUTORIZO" : "NÃO AUTORIZO",
+                    displayStatus: display.status,
+                    termTitle: "TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM",
+                    termBody: latest.term_text,
+                    termVersion: latest.term_version,
+                    recordedAt: latest.created_at,
+                    verificationLabel: latest.verification_status,
+                    integrityId: latest.content_hash,
+                  });
+                  downloadConsentPdf(`autorizacao-imagem-${latest.id}.pdf`, bytes);
+                }}
+              >
+                Baixar comprovante
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void run("Solicitação registrada", async () => {
+                  const { data: token, error } = await (supabase as unknown as {
+                    rpc: (fn: string, args: Record<string, string>) => Promise<{ data: string | null; error: { message: string } | null }>;
+                  }).rpc("create_image_consent_invite", { _student_id: student.id });
+                  if (!error && token) {
+                    const link = `${window.location.origin}/autorizacao-imagem/${token}`;
+                    await navigator.clipboard.writeText(link).catch(() => undefined);
+                    toast({
+                      title: "Link individual gerado",
+                      description: "Copiado para a área de transferência. Validade de 7 dias e uso único. Nenhuma mensagem foi enviada.",
+                    });
+                  }
+                  return { error };
+                })}
+              >
+                Solicitar nova manifestação
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!latest || display.status === "REVOGADO"}
+                onClick={() => void run("Revogação registrada", () =>
+                  (supabase as unknown as {
+                    rpc: (fn: string, args: Record<string, string>) => Promise<{ data: unknown; error: { message: string } | null }>;
+                  }).rpc("revoke_image_consent", { _student_id: student.id, _requester_name: student.full_name })
+                )}
+              >
+                Registrar revogação
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!latest || latest.verification_status === "validado_admin"}
+                onClick={() => void run("Validação registrada", () =>
+                  (supabase as unknown as {
+                    rpc: (fn: string, args: Record<string, string>) => Promise<{ data: unknown; error: { message: string } | null }>;
+                  }).rpc("validate_image_consent_identity", { _student_id: student.id })
+                )}
+              >
+                Registrar validação de identidade
+              </Button>
+            </div>
+            <div>
+              <p className="mb-1 font-medium">Histórico</p>
+              <ul className="space-y-1 text-xs text-muted-foreground">
+                {(data?.events ?? []).map((event) => (
+                  <li key={event.id}>
+                    {new Date(event.created_at).toLocaleString("pt-BR")} — {event.event_type}
+                    {event.actor_name ? ` — ${event.actor_name}` : ""}
+                    {event.notes ? ` — ${event.notes}` : ""}
+                  </li>
+                ))}
+                {(data?.events.length ?? 0) === 0 ? <li>Nenhum evento.</li> : null}
+              </ul>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

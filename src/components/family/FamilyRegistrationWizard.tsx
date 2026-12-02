@@ -27,6 +27,8 @@ import {
   isPublicFamilySignupEnabled,
 } from "@/lib/family-catalog-flags";
 import { isMinor, validateStudentBirthFields } from "@/lib/student-age";
+import { ImageConsentFields, emptyImageConsentForm } from "@/components/ImageConsentFields";
+import { IMAGE_CONSENT_VERSION, validateConsentSubmission } from "@/lib/image-consent";
 import {
   PREPAID_PAYMENT_METHOD_LABELS,
   estimatedInstallmentAmount,
@@ -107,6 +109,7 @@ export function FamilyRegistrationWizard({
   const [trainingDays, setTrainingDays] = useState(3);
   const [guardianName, setGuardianName] = useState("");
   const [familyName, setFamilyName] = useState("");
+  const [imageConsent, setImageConsent] = useState(emptyImageConsentForm);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -256,7 +259,13 @@ export function FamilyRegistrationWizard({
     if (!isValidTaxId(billingTaxId)) return "CPF/CNPJ de cobrança inválido.";
     if (responsibleTrains === null) return "Informe se o responsável financeiro também vai treinar.";
     if (responsibleTrains) {
-      const sports = validatePractitionerSports({ belt, degrees: 0, trainingDays, label: "responsável" });
+      const sports = validatePractitionerSports({
+        belt,
+        degrees: 0,
+        trainingDays,
+        label: "responsável",
+        requireFrequency: adminCreated,
+      });
       if (sports) return sports;
     }
     if (!adminCreated) {
@@ -268,6 +277,7 @@ export function FamilyRegistrationWizard({
 
   const validateStepPlan = (): string | null => {
     if (!academyId) return "Selecione a academia.";
+    if (!adminCreated) return null;
     if (familyModel == null) return "Escolha o modelo do Plano Familiar (1, 2 ou 3).";
     if (familyDays == null) return "Escolha quantos dias por semana.";
     if (!planId || !selectedPlan) {
@@ -290,13 +300,15 @@ export function FamilyRegistrationWizard({
     const check = validateFamilyWizardMembers(members, {
       responsibleTrains,
       financialResponsibleName: fullName,
-      expectedPractitionerCount: coveredPractitioners ?? undefined,
+      expectedPractitionerCount: adminCreated ? coveredPractitioners ?? undefined : undefined,
+      requireFrequency: adminCreated,
     });
     if (check.ok === false) return check.error;
     return null;
   };
 
   const validateStepPayment = (): string | null => {
+    if (!adminCreated) return null;
     if (machinePlan && !paymentMethod) return "Selecione a forma de pagamento.";
     if (installmentPreview?.error) return installmentPreview.error;
     return null;
@@ -450,6 +462,23 @@ export function FamilyRegistrationWizard({
       resolvedInstallments = resolved.installments;
     }
 
+    if (!adminCreated) {
+      const consentError = validateConsentSubmission({
+        birthDate,
+        readConfirmed: imageConsent.readConfirmed,
+        decision: imageConsent.decision,
+        termVersion: IMAGE_CONSENT_VERSION,
+        actorRole: isMinor(birthDate) ? "responsavel" : "aluno",
+        actorName: imageConsent.actorName || fullName,
+        relationship: imageConsent.relationship,
+        legalAuthorityConfirmed: imageConsent.legalAuthorityConfirmed,
+      });
+      if (consentError) {
+        toast({ title: consentError, variant: "destructive" });
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       await callEdgeFunction(
@@ -462,12 +491,12 @@ export function FamilyRegistrationWizard({
           whatsapp: normalizeWhatsapp(whatsapp),
           ...(adminCreated ? {} : { password }),
           academy_id: academyId,
-          plan_id: planId,
+          plan_id: adminCreated ? planId : null,
           birth_date: birthDate,
           guardian_name: guardianName.trim() || null,
           billing_tax_id: normalizeTaxId(billingTaxId),
-          payment_method: machinePlan ? paymentMethod : null,
-          installments: machinePlan ? resolvedInstallments : null,
+          payment_method: adminCreated && machinePlan ? paymentMethod : null,
+          installments: adminCreated && machinePlan ? resolvedInstallments : null,
           financial_responsible_email: null,
           financial_responsible_name: fullName.trim(),
           financial_responsible_phone: normalizeWhatsapp(whatsapp),
@@ -475,8 +504,21 @@ export function FamilyRegistrationWizard({
           responsible_trains: responsibleTrains === true,
           belt: responsibleTrains ? belt : null,
           degrees: responsibleTrains ? 0 : null,
-          responsible_weekly_frequency: responsibleTrains ? trainingDays : null,
+          responsible_weekly_frequency: adminCreated && responsibleTrains ? trainingDays : null,
           members: buildFamilyWizardMemberPayload(members, fullName),
+          ...(adminCreated ? {} : {
+            image_consent: {
+              read_confirmed: true,
+              decision: imageConsent.decision,
+              term_version: IMAGE_CONSENT_VERSION,
+              actor_name: isMinor(birthDate) ? imageConsent.actorName.trim() : fullName.trim(),
+              actor_role: isMinor(birthDate) ? "responsavel" : "aluno",
+              relationship: imageConsent.relationship.trim() || null,
+              document: imageConsent.document || null,
+              contact: imageConsent.contact.trim() || normalizeWhatsapp(whatsapp),
+              legal_authority_confirmed: isMinor(birthDate) ? imageConsent.legalAuthorityConfirmed : false,
+            },
+          }),
         },
         { requireAuth: adminCreated },
       );
@@ -489,8 +531,9 @@ export function FamilyRegistrationWizard({
         onSuccess?.();
       } else {
         toast({
-          title: "Cadastro familiar enviado",
-          description: "Aguarde a academia confirmar o pagamento. Nenhum boleto é gerado agora.",
+          title: "Cadastro realizado",
+          description:
+            "Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.",
         });
         navigate("/login", { replace: true });
       }
@@ -562,6 +605,7 @@ export function FamilyRegistrationWizard({
           </SelectContent>
         </Select>
       </div>
+      {adminCreated ? (
       <div className="space-y-1.5">
         <Label>Frequência semanal</Label>
         <Select
@@ -580,6 +624,7 @@ export function FamilyRegistrationWizard({
           </SelectContent>
         </Select>
       </div>
+      ) : null}
     </>
   );
 
@@ -729,7 +774,13 @@ export function FamilyRegistrationWizard({
             </Select>
           </div>
 
-          {selectedPlan && familyModel != null && familyDays != null ? (
+          {!adminCreated ? (
+            <p className="rounded-xl border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">
+              O plano familiar, a frequência semanal e a forma de pagamento serão definidos pela administração depois do cadastro. Nenhum valor comercial é escolhido nesta etapa.
+            </p>
+          ) : null}
+
+          {!adminCreated ? null : selectedPlan && familyModel != null && familyDays != null ? (
             <div className="rounded-xl border border-border p-4 space-y-2">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Plano selecionado</p>
               <p className="font-medium">Plano Familiar {familyModel}</p>
@@ -1082,6 +1133,13 @@ export function FamilyRegistrationWizard({
 
       {step === 3 ? (
         <div className="space-y-3">
+          {!adminCreated ? (
+            <p className="text-sm text-muted-foreground">
+              A forma de pagamento e as parcelas serão definidas pela administração. Nenhum pagamento é gerado neste cadastro.
+            </p>
+          ) : null}
+          {adminCreated ? (
+          <>
           <p className="text-xs text-muted-foreground">
             Apenas o responsável financeiro informa os dados de pagamento. No cartão de crédito, as
             parcelas são apenas metadados da maquininha.
@@ -1145,12 +1203,17 @@ export function FamilyRegistrationWizard({
               Este plano não exige forma de pagamento antecipada nesta etapa.
             </p>
           )}
+          </>
+          ) : null}
         </div>
       ) : null}
 
       {step === 4 ? (
         <div className="space-y-3 text-sm">
           <p className="font-medium text-base">Resumo do cadastro familiar</p>
+          {!adminCreated ? (
+            <ImageConsentFields birthDate={birthDate} value={imageConsent} onChange={setImageConsent} />
+          ) : null}
           <p>
             <span className="text-muted-foreground">Família:</span>{" "}
             {familyName.trim() || `Família ${fullName}`}
@@ -1166,7 +1229,7 @@ export function FamilyRegistrationWizard({
           </p>
           <p>
             <span className="text-muted-foreground">Plano:</span>{" "}
-            {selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—"}
+            {adminCreated ? (selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—") : "A definir pela administração"}
           </p>
           <p className="text-xs text-muted-foreground">
             Valor do pacote: {formatCurrency(totalAmount)} (não multiplica por integrante).

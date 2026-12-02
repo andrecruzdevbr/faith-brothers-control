@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { formatCurrency } from "@/lib/api";
+import {
+  buildCommercialSnapshot,
+  PAYMENT_METHOD_LABELS,
+  paymentMethodsForPlan,
+  type CatalogPlanRef,
+  type CommercialMode,
+  type CommercialSnapshot,
+} from "@/lib/commercial-terms";
+import { consentDisplayStatus, type StoredConsent } from "@/lib/image-consent";
+import { formatAgeDisplay } from "@/lib/student-age";
+
+type StudentRef = {
+  id: string;
+  full_name: string;
+  birth_date?: string | null;
+  belt?: string | null;
+  guardian_name?: string | null;
+  registration_audience?: string | null;
+};
+
+type Props = {
+  open: boolean;
+  student: StudentRef | null;
+  onOpenChange: (open: boolean) => void;
+  onApproved: (studentId: string) => Promise<void>;
+};
+
+export function EnrollmentCommercialDialog({ open, student, onOpenChange, onApproved }: Props) {
+  const { toast } = useToast();
+  const [plans, setPlans] = useState<CatalogPlanRef[]>([]);
+  const [mode, setMode] = useState<CommercialMode>("official");
+  const [planId, setPlanId] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [installments, setInstallments] = useState("1");
+  const [contractedTotal, setContractedTotal] = useState("");
+  const [startsOn, setStartsOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dueDay, setDueDay] = useState("10");
+  const [notes, setNotes] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [consentLabel, setConsentLabel] = useState("SEM REGISTRO DE AUTORIZAÇÃO");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !student) return;
+    setConfirming(false);
+    setError(null);
+    setMode("official");
+    setPlanId("");
+    setPaymentMethod("");
+    setInstallments("1");
+    setContractedTotal("");
+    setNotes("");
+    void (async () => {
+      const { data: studentRow } = await supabase
+        .from("students")
+        .select("academy_id")
+        .eq("id", student.id)
+        .maybeSingle();
+      const academyId = studentRow?.academy_id;
+      if (!academyId) return;
+      const { data } = await supabase
+        .from("plans")
+        .select("id, name, monthly_price, audience, category, plan_kind, duration_months, training_days_per_week, reference_monthly_price, package_total_amount, billing_mode, allows_installments, max_installments, active")
+        .eq("academy_id", academyId)
+        .eq("active", true)
+        .order("name");
+      setPlans((data ?? []) as CatalogPlanRef[]);
+      const consentClient = supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => {
+            eq: (column: string, value: string) => {
+              order: (column: string, opts: { ascending: boolean }) => Promise<{ data: Array<Record<string, string | null>> | null }>;
+            };
+          };
+        };
+      };
+      const consentResult = await consentClient
+        .from("student_image_consents")
+        .select("id, decision, actor_role, verification_status, created_at")
+        .eq("student_id", student.id)
+        .order("created_at", { ascending: false });
+      const row = consentResult.data?.[0];
+      const latest: StoredConsent | null = row
+        ? {
+            id: String(row.id),
+            decision: row.decision === "autorizado" ? "autorizado" : "nao_autorizado",
+            actorRole: row.actor_role === "responsavel" ? "responsavel" : "aluno",
+            verificationStatus: row.verification_status === "validado_admin" || row.verification_status === "autenticado"
+              ? row.verification_status
+              : "pendente_validacao",
+            createdAt: String(row.created_at),
+          }
+        : null;
+      setConsentLabel(consentDisplayStatus({ latest, birthDate: student.birth_date }).status);
+    })();
+  }, [open, student]);
+
+  const plan = plans.find((item) => item.id === planId) ?? null;
+  const methods = plan ? paymentMethodsForPlan(plan) : [];
+
+  const snapshot = useMemo<CommercialSnapshot | null>(() => {
+    if (!plan || !paymentMethod) return null;
+    try {
+      return buildCommercialSnapshot({
+        mode,
+        plan,
+        paymentMethod,
+        installments: Number(installments || 1),
+        contractedTotal: mode === "custom" ? Number(contractedTotal.replace(",", ".")) : null,
+        startsOn,
+        dueDay: dueDay ? Number(dueDay) : null,
+      });
+    } catch {
+      return null;
+    }
+  }, [plan, paymentMethod, mode, installments, contractedTotal, startsOn, dueDay]);
+
+  const previewError = useMemo(() => {
+    if (!plan || !paymentMethod) return null;
+    try {
+      buildCommercialSnapshot({
+        mode,
+        plan,
+        paymentMethod,
+        installments: Number(installments || 1),
+        contractedTotal: mode === "custom" ? Number(contractedTotal.replace(",", ".")) : null,
+        startsOn,
+        dueDay: dueDay ? Number(dueDay) : null,
+      });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "Condições comerciais inválidas.";
+    }
+  }, [plan, paymentMethod, mode, installments, contractedTotal, startsOn, dueDay]);
+
+  const submit = async () => {
+    if (!student || !snapshot) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const rpc = (supabase.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ error: { message: string } | null }>) ;
+      const { error: rpcError } = await rpc("approve_enrollment_with_terms", {
+        _student_id: student.id,
+        _mode: snapshot.mode,
+        _plan_id: snapshot.planId,
+        _payment_method: snapshot.paymentMethod,
+        _installments: snapshot.installments,
+        _contracted_total: snapshot.contractedTotal,
+        _starts_on: snapshot.startsOn,
+        _due_day: snapshot.dueDay,
+        _notes: notes.trim() || null,
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      await onApproved(student.id);
+      onOpenChange(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Não foi possível aprovar.";
+      setError(message);
+      toast({ title: "Aprovação não concluída", description: message, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Condições comerciais e aprovação</DialogTitle>
+          <DialogDescription>
+            Somente o administrador define plano e pagamento. O catálogo oficial não é alterado.
+          </DialogDescription>
+        </DialogHeader>
+
+        {!student ? null : confirming && snapshot ? (
+          <div className="space-y-2 text-sm">
+            <p><strong>Aluno:</strong> {student.full_name}</p>
+            <p><strong>Idade:</strong> {formatAgeDisplay(student.birth_date)}</p>
+            <p><strong>Categoria:</strong> {student.registration_audience === "veterano" ? "Veterano" : "Iniciante / novo aluno"}</p>
+            <p><strong>Faixa:</strong> {student.belt || "Branca"}</p>
+            <p><strong>Responsável legal:</strong> {student.guardian_name || "Não se aplica"}</p>
+            <p><strong>Plano:</strong> {snapshot.planName}</p>
+            <p><strong>Frequência:</strong> {snapshot.weeklyFrequency ? `${snapshot.weeklyFrequency}x por semana` : "Conforme o plano"}</p>
+            <p><strong>Vigência:</strong> {snapshot.durationMonths} {snapshot.durationMonths === 1 ? "mês" : "meses"}{snapshot.startsOn ? `, início ${snapshot.startsOn}` : ""}</p>
+            <p><strong>Valor contratado:</strong> {formatCurrency(snapshot.contractedTotal)}</p>
+            {snapshot.mode === "custom" ? (
+              <p><strong>Referência oficial:</strong> {formatCurrency(snapshot.catalogTotal)} (inalterada no catálogo)</p>
+            ) : null}
+            <p><strong>Forma de pagamento:</strong> {PAYMENT_METHOD_LABELS[snapshot.paymentMethod]}</p>
+            <p>
+              <strong>Parcelamento:</strong>{" "}
+              {snapshot.recurring
+                ? "Recorrente"
+                : snapshot.installmentAmounts.map((amount) => formatCurrency(amount)).join(", ")}
+            </p>
+            <p><strong>Uso de imagem:</strong> {consentLabel}</p>
+            <p className="text-xs text-muted-foreground">
+              A recusa da autorização de imagem não impede esta aprovação. Nenhuma cobrança é marcada como paga apenas pela escolha da forma de pagamento.
+            </p>
+            {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button type="button" className="min-h-11" variant={mode === "official" ? "default" : "outline"} onClick={() => setMode("official")}>
+                Plano oficial
+              </Button>
+              <Button type="button" className="min-h-11" variant={mode === "custom" ? "default" : "outline"} onClick={() => setMode("custom")}>
+                Valor personalizado
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <Label>Plano do catálogo</Label>
+              <Select value={planId} onValueChange={(value) => { setPlanId(value); setPaymentMethod(""); }}>
+                <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione um plano ativo" /></SelectTrigger>
+                <SelectContent>
+                  {plans.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.name} · {item.training_days_per_week ? `${item.training_days_per_week}x` : "frequência do plano"} · {formatCurrency(Number(item.package_total_amount || item.monthly_price))}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {plan ? (
+              <div className="rounded-xl border border-border p-3 text-sm space-y-1">
+                <p>Categoria: {plan.category || plan.audience || plan.plan_kind || "—"}</p>
+                <p>Frequência semanal: {plan.training_days_per_week ?? "—"}</p>
+                <p>Vigência: {plan.duration_months || 1} meses</p>
+                <p>Valor oficial: {formatCurrency(Number(plan.package_total_amount || plan.monthly_price))}</p>
+                <p>Referência mensal: {formatCurrency(Number(plan.reference_monthly_price || plan.monthly_price))}</p>
+              </div>
+            ) : null}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Forma de pagamento</Label>
+                <Select value={paymentMethod} onValueChange={setPaymentMethod} disabled={!plan}>
+                  <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                  <SelectContent>
+                    {methods.map((method) => (
+                      <SelectItem key={method} value={method}>{PAYMENT_METHOD_LABELS[method]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {paymentMethod === "cartao_credito" ? (
+                <div className="space-y-1">
+                  <Label htmlFor="installments">Parcelas</Label>
+                  <Input id="installments" inputMode="numeric" className="min-h-11" value={installments} onChange={(event) => setInstallments(event.target.value.replace(/\D/g, "").slice(0, 2))} />
+                </div>
+              ) : null}
+              {mode === "custom" ? (
+                <div className="space-y-1">
+                  <Label htmlFor="negotiated">Valor total negociado</Label>
+                  <Input id="negotiated" inputMode="decimal" className="min-h-11" value={contractedTotal} onChange={(event) => setContractedTotal(event.target.value)} />
+                </div>
+              ) : null}
+              <div className="space-y-1">
+                <Label htmlFor="starts-on">Data de início</Label>
+                <Input id="starts-on" type="date" className="min-h-11" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="due-day">Vencimento (dia)</Label>
+                <Input id="due-day" inputMode="numeric" className="min-h-11" value={dueDay} onChange={(event) => setDueDay(event.target.value.replace(/\D/g, "").slice(0, 2))} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="admin-notes">Observações administrativas</Label>
+              <Textarea id="admin-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+            </div>
+            {snapshot ? (
+              <div className="rounded-xl bg-secondary/40 p-3 text-sm space-y-1">
+                <p>Valor contratado: <strong>{formatCurrency(snapshot.contractedTotal)}</strong></p>
+                <p>Referência mensal: {formatCurrency(snapshot.contractedMonthly)}</p>
+                <p>
+                  {snapshot.recurring
+                    ? "Cobrança recorrente. O pagamento não é marcado como realizado."
+                    : `Parcelas: ${snapshot.installmentAmounts.map((amount) => formatCurrency(amount)).join(" + ")}`}
+                </p>
+              </div>
+            ) : null}
+            {previewError ? <p className="text-sm text-destructive" role="alert">{previewError}</p> : null}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          {confirming ? (
+            <>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(false)}>Voltar e editar</Button>
+              <Button type="button" className="min-h-11" disabled={submitting} onClick={() => void submit()}>
+                {submitting ? "Confirmando..." : "Confirmar aprovação"}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" className="min-h-11" disabled={!snapshot} onClick={() => setConfirming(true)}>
+              Revisar e aprovar
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
