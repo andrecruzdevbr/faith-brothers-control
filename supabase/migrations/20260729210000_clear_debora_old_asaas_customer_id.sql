@@ -9,7 +9,10 @@ begin
   and lower(full_name) like '%debora%';
 
   if v_count = 0 then
-    raise exception 'Segurança: não encontrei a aluna Debora com id iniciado em 038b8f31.';
+    -- Banco vazio ou outro ambiente: não depende de uma aluna real.
+    -- A versão já aplicada em produção não é reexecutada.
+    raise notice 'Nenhuma aluna com id iniciado em 038b8f31 e nome Debora. Nada a limpar.';
+    return;
   end if;
 
   if v_count > 1 then
