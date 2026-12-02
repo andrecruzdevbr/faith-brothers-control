@@ -127,7 +127,7 @@ const Cadastro = () => {
   const contractType = form.watch("contractType");
   const showGuardianRequired = !!birthDateWatch && isMinor(birthDateWatch);
 
-  /** Public family signup needs both commercial flags (family + prepaid catalog). */
+  /** Public family signup follows the academy family flag, not the prepaid catalog. */
   const familyPlansAvailable = academies.some((a) => isPublicFamilySignupEnabled(a));
   const requireTaxId = true;
 

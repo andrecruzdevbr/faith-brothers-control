@@ -1,10 +1,7 @@
 /**
- * Commercial rule already implemented in get_public_active_plans:
- * official family catalog is machine_prepaid, so the public RPC only returns
- * audience=familia rows when BOTH flags are on.
- *
- * family_plans_enabled alone is not enough to contract.
- * prepaid_contracts_enabled is NOT turned on automatically here.
+ * Public family signup is cadastral. The student does not pick a prepaid plan.
+ * family_plans_enabled is the academy switch. prepaid_contracts_enabled stays
+ * independent and is not turned on to reveal the button.
  */
 export type PublicPlanFlags = {
   family_plans_enabled?: boolean | null;
@@ -15,7 +12,7 @@ export const PUBLIC_FAMILY_CATALOG_DISABLED_MESSAGE =
   "O Plano Familiar público usa o catálogo pré-pago. Esta academia ainda não liberou essa modalidade para contratação.";
 
 export function isPublicFamilySignupEnabled(flags: PublicPlanFlags | null | undefined): boolean {
-  return !!flags?.family_plans_enabled && !!flags?.prepaid_contracts_enabled;
+  return !!flags?.family_plans_enabled;
 }
 
 export function familyCatalogSelectionMessage(input: {

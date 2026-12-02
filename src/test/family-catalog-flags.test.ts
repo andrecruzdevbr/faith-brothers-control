@@ -7,21 +7,18 @@ import {
 import { OFFICIAL_FAMILY_CATALOG } from "@/lib/plans";
 
 describe("public family catalog commercial flags", () => {
-  it("requires both family_plans_enabled and prepaid_contracts_enabled", () => {
-    expect(isPublicFamilySignupEnabled({ family_plans_enabled: true })).toBe(false);
+  it("shows public family signup from the family flag alone", () => {
+    expect(isPublicFamilySignupEnabled({ family_plans_enabled: true })).toBe(true);
     expect(isPublicFamilySignupEnabled({ prepaid_contracts_enabled: true })).toBe(false);
     expect(
       isPublicFamilySignupEnabled({
         family_plans_enabled: true,
         prepaid_contracts_enabled: false,
       }),
-    ).toBe(false);
-    expect(
-      isPublicFamilySignupEnabled({
-        family_plans_enabled: true,
-        prepaid_contracts_enabled: true,
-      }),
     ).toBe(true);
+    expect(isPublicFamilySignupEnabled({ family_plans_enabled: false, prepaid_contracts_enabled: true })).toBe(
+      false,
+    );
   });
 
   it("does not invent official family prices", () => {
