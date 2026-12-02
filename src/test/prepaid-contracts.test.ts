@@ -6,6 +6,7 @@ import {
   familyCronSkipReason,
   resolveInstallments,
   shouldSkipAsaasForPrepaidMonth,
+  shouldSkipFamilyMemberCharge,
   toMonthStart,
   validateContractParty,
 } from "@/lib/prepaid-contracts";
@@ -101,6 +102,17 @@ describe("Asaas skip rules", () => {
         hasPaidCoverageForMonth: false,
       }),
     ).toEqual({ skip: true, reason: "skipped_non_asaas_plan" });
+  });
+
+  it("does not bill a covered family member separately from the financial responsible", () => {
+    expect(shouldSkipFamilyMemberCharge({
+      studentId: "filho",
+      responsibleStudentId: "responsavel",
+    })).toBe(true);
+    expect(shouldSkipFamilyMemberCharge({
+      studentId: "responsavel",
+      responsibleStudentId: "responsavel",
+    })).toBe(false);
   });
 
   it("does not skip normal monthly without coverage", () => {

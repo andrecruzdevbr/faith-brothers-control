@@ -110,6 +110,13 @@ export function shouldSkipAsaasForPrepaidMonth(params: {
   return { skip: false };
 }
 
+export function shouldSkipFamilyMemberCharge(input: {
+  studentId: string;
+  responsibleStudentId?: string | null;
+}): boolean {
+  return Boolean(input.responsibleStudentId && input.responsibleStudentId !== input.studentId);
+}
+
 export function familyCronSkipReason(hasFamilyCoverage: boolean): "skipped_family_contract_covered" | null {
   return hasFamilyCoverage ? "skipped_family_contract_covered" : null;
 }

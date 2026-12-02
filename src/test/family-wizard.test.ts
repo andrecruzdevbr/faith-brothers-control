@@ -6,6 +6,8 @@ import {
   familyPerMemberShare,
   formatBeltDegreesLabel,
   formatBeltOnlyLabel,
+  nextFamilyWizardStep,
+  previousFamilyWizardStep,
   validateFamilyWizardMembers,
   validatePractitionerSports,
 } from "@/lib/family-wizard";
@@ -137,6 +139,71 @@ describe("family registration v2", () => {
     expect(payload[0]).not.toHaveProperty("email");
     expect(payload[1].guardian_name).toBe(payload[0].guardian_name);
     expect(payload[2]).toMatchObject({ existing_student_id: "abc", training_days: 3, degrees: 0 });
+  });
+
+  it("records a separate image decision for each family member", () => {
+    const adult = {
+      ...createEmptyMemberDraft(2),
+      fullName: "Adulto Silva",
+      birthDate: "1990-04-04",
+      relationship: "cônjuge",
+      imageConsent: {
+        readConfirmed: true,
+        decision: "autorizado" as const,
+        actorName: "Adulto Silva",
+        relationship: "",
+        document: "",
+        contact: "",
+        legalAuthorityConfirmed: false,
+      },
+    };
+    const child = {
+      ...createEmptyMemberDraft(2),
+      fullName: "Filho Silva",
+      birthDate: "2015-04-04",
+      relationship: "filho",
+      imageConsent: {
+        readConfirmed: true,
+        decision: "nao_autorizado" as const,
+        actorName: "Maria Silva",
+        relationship: "mãe",
+        document: "",
+        contact: "31999999999",
+        legalAuthorityConfirmed: true,
+      },
+    };
+    const payload = buildFamilyWizardMemberPayload([adult, child], "André");
+    expect(payload[0].image_consent).toMatchObject({
+      decision: "autorizado",
+      actor_role: "aluno",
+      actor_name: "Adulto Silva",
+    });
+    expect(payload[1].image_consent).toMatchObject({
+      decision: "nao_autorizado",
+      actor_role: "responsavel",
+      actor_name: "Maria Silva",
+    });
+    expect(payload[1].guardian_name).toBe("Maria Silva");
+    expect(payload[0].image_consent?.decision).not.toBe(payload[1].image_consent?.decision);
+    expect(nextFamilyWizardStep(0, false)).toBe(2);
+    expect(nextFamilyWizardStep(2, false)).toBe(4);
+    expect(previousFamilyWizardStep(4, false)).toBe(2);
+    expect(
+      validateFamilyWizardMembers([child], {
+        responsibleTrains: false,
+        financialResponsibleName: "André",
+        requireFrequency: false,
+        requireImageConsent: true,
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateFamilyWizardMembers([{ ...child, imageConsent: undefined }], {
+        responsibleTrains: false,
+        financialResponsibleName: "André",
+        requireFrequency: false,
+        requireImageConsent: true,
+      }).ok,
+    ).toBe(false);
   });
 
   it("keeps adult dependent without guardian_name", () => {

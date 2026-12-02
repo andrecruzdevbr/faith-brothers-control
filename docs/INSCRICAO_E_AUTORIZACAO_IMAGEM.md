@@ -5,7 +5,9 @@ As funções ainda não estão publicadas em produção e os textos de autoriza�
 
 ## Inscrição pública
 
-O aluno informa dados cadastrais, faixa e, quando menor, o responsável legal. Não escolhe categoria comercial, plano, frequência, duração, pagamento nem valor.
+O cadastro familiar permanece disponível junto com o individual. O responsável financeiro informa os integrantes, o vínculo, a faixa e, para cada menor, o responsável legal. Cada pessoa registra a própria autorização de imagem. Menor não usa a decisão de outro integrante.
+
+Plano, frequência, vigência, valor e pagamento continuam fora das duas modalidades. Na aprovação de uma família, o administrador escolhe um plano familiar oficial ou condições personalizadas daquele grupo. O valor não é multiplicado por integrante. Uma família que já tem condição aplicada não recebe um segundo contrato ao aprovar os demais.
 O cadastro permanece pendente de aprovação. Nenhum contrato ou cobrança é criado nessa etapa.
 
 A mensagem após o envio é:

@@ -597,6 +597,14 @@ Deno.serve(async (req) => {
       }
 
       const family = familyByStudentId.get(student.id);
+      if (family?.responsibleStudentId && family.responsibleStudentId !== student.id) {
+        processed.push({
+          studentId: student.id,
+          studentName: student.full_name,
+          status: "skipped_family_contract_covered",
+        });
+        continue;
+      }
       const recipientInput = {
         studentId: student.id,
         studentWhatsapp: student.whatsapp,

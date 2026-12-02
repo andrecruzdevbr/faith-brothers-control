@@ -40,10 +40,13 @@ import {
 } from "@/lib/prepaid-contracts";
 import {
   FAMILY_RELATIONSHIPS,
+  PUBLIC_FAMILY_STEP_LABELS,
   buildFamilyWizardMemberPayload,
   countFamilyPractitioners,
   createEmptyMemberDraft,
   formatBeltOnlyLabel,
+  nextFamilyWizardStep,
+  previousFamilyWizardStep,
   validateFamilyWizardMembers,
   validatePractitionerSports,
   type FamilyWizardMemberDraft,
@@ -252,6 +255,7 @@ export function FamilyRegistrationWizard({
 
   const validateStepResponsible = (): string | null => {
     if (fullName.trim().length < 3) return "Informe o nome completo do responsável financeiro.";
+    if (!adminCreated && !academyId) return "Selecione a academia.";
     if (!isValidBrazilianWhatsapp(whatsapp)) return "WhatsApp do responsável inválido (11 dígitos).";
     if (!birthDate) return "Informe a data de nascimento.";
     const birthError = validateStudentBirthFields({ birthDate, guardianName });
@@ -302,6 +306,7 @@ export function FamilyRegistrationWizard({
       financialResponsibleName: fullName,
       expectedPractitionerCount: adminCreated ? coveredPractitioners ?? undefined : undefined,
       requireFrequency: adminCreated,
+      requireImageConsent: !adminCreated,
     });
     if (check.ok === false) return check.error;
     return null;
@@ -374,6 +379,8 @@ export function FamilyRegistrationWizard({
       const check = validateFamilyWizardMembers([{ ...draftMember, mode: "new" }], {
         responsibleTrains: true,
         financialResponsibleName: fullName,
+        requireFrequency: adminCreated,
+        requireImageConsent: !adminCreated,
       });
       if (check.ok === false) {
         toast({ title: check.error, variant: "destructive" });
@@ -581,7 +588,7 @@ export function FamilyRegistrationWizard({
         return;
       }
     }
-    setStep((s) => Math.min(s + 1, STEP_LABELS.length - 1));
+    setStep((current) => nextFamilyWizardStep(current, adminCreated));
   };
 
   const sportsFields = (
@@ -628,17 +635,20 @@ export function FamilyRegistrationWizard({
     </>
   );
 
+  const visibleSteps = adminCreated ? [...STEP_LABELS] : [...PUBLIC_FAMILY_STEP_LABELS];
+  const visibleIndex = adminCreated ? step : step >= 4 ? 2 : step >= 2 ? 1 : 0;
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <p className="text-sm font-medium">
-          Etapa {step + 1} de {STEP_LABELS.length}
+          Etapa {visibleIndex + 1} de {visibleSteps.length}
         </p>
-        <p className="text-xs text-muted-foreground">{STEP_LABELS[step]}</p>
+        <p className="text-xs text-muted-foreground">{visibleSteps[visibleIndex]}</p>
         <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
           <div
             className="h-full bg-primary transition-all"
-            style={{ width: `${((step + 1) / STEP_LABELS.length) * 100}%` }}
+            style={{ width: `${((visibleIndex + 1) / visibleSteps.length) * 100}%` }}
           />
         </div>
       </div>
@@ -649,8 +659,28 @@ export function FamilyRegistrationWizard({
             O WhatsApp informado será o único número obrigatório da família (confirmação, contrato,
             cobranças e comunicações). O CPF/CNPJ de cobrança pertence somente ao responsável.
           </p>
+          {!adminCreated ? (
+            <div className="space-y-1.5">
+              <Label>Academia</Label>
+              <Select
+                value={academyId || undefined}
+                onValueChange={setAcademyId}
+                disabled={loadingAcademies || !!lockedAcademyId}
+              >
+                <SelectTrigger className="min-h-11">
+                  <SelectValue placeholder={loadingAcademies ? "Carregando..." : "Selecione"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {academies.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <div className="space-y-1.5">
-            <Label>Nome completo</Label>
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nome completo" />
           </div>
           <div className="space-y-1.5">
@@ -878,7 +908,7 @@ export function FamilyRegistrationWizard({
             </p>
             <p className="text-sm text-muted-foreground">
               {responsibleTrains
-                ? `Treina · ${formatBeltOnlyLabel(belt)} · ${trainingDays}x/sem`
+                ? `Treina · ${formatBeltOnlyLabel(belt)}${adminCreated ? ` · ${trainingDays}x/sem` : ""}`
                 : "Não treina (apenas responsável financeiro)"}
             </p>
           </div>
@@ -921,7 +951,8 @@ export function FamilyRegistrationWizard({
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {m.birthDate ? `Nasc. ${m.birthDate} · ` : ""}
-                          {formatBeltOnlyLabel(m.belt || "Branca")} · {m.trainingDays}x/sem
+                          {formatBeltOnlyLabel(m.belt || "Branca")}
+                          {adminCreated ? ` · ${m.trainingDays}x/sem` : ""}
                           {m.relationship ? ` · ${m.relationship}` : ""}
                           {m.mode === "link" ? " · vinculado" : ""}
                         </p>
@@ -1105,9 +1136,16 @@ export function FamilyRegistrationWizard({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    WhatsApp, CPF/CNPJ, pagamento e responsável legal ficam com o responsável
-                    financeiro deste cadastro.
+                    WhatsApp e CPF/CNPJ de cobrança ficam com o responsável financeiro.
+                    A autorização de imagem é individual e não vale para os demais integrantes.
                   </p>
+                  {!adminCreated ? (
+                    <ImageConsentFields
+                      birthDate={draftMember.birthDate}
+                      value={draftMember.imageConsent ?? emptyImageConsentForm()}
+                      onChange={(value) => setDraftMember((current) => ({ ...current, imageConsent: value }))}
+                    />
+                  ) : null}
                 </>
               )}
               <div className="flex gap-2">
@@ -1231,6 +1269,8 @@ export function FamilyRegistrationWizard({
             <span className="text-muted-foreground">Plano:</span>{" "}
             {adminCreated ? (selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—") : "A definir pela administração"}
           </p>
+          {adminCreated ? (
+          <>
           <p className="text-xs text-muted-foreground">
             Valor do pacote: {formatCurrency(totalAmount)} (não multiplica por integrante).
           </p>
@@ -1244,6 +1284,12 @@ export function FamilyRegistrationWizard({
             <span className="text-muted-foreground">Parcelas:</span>{" "}
             {paymentMethod === "cartao_credito" ? installments : "1"}
           </p>
+          </>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Frequência, vigência, valor e pagamento não são escolhidos neste cadastro.
+            </p>
+          )}
           <div>
             <p className="text-muted-foreground mb-1">
               Praticantes ({practitionerCount}) — cada um será um aluno individual
@@ -1251,7 +1297,7 @@ export function FamilyRegistrationWizard({
             <ul className="list-disc pl-5 space-y-1">
               {responsibleTrains ? (
                 <li>
-                  {fullName} (responsável) — {trainingDays} dias, faixa {belt.toLowerCase()}
+                  {fullName} (responsável) — faixa {belt.toLowerCase()}
                 </li>
               ) : (
                 <li className="list-none -ml-5 text-muted-foreground">
@@ -1260,20 +1306,27 @@ export function FamilyRegistrationWizard({
               )}
               {members.map((m) => (
                 <li key={m.key}>
-                  {m.fullName || "Aluno vinculado"} — {m.trainingDays} dias, faixa{" "}
-                  {(m.belt || "Branca").toLowerCase()}
+                  {m.fullName || "Aluno vinculado"} — faixa {(m.belt || "Branca").toLowerCase()}
                   {m.relationship ? ` · ${m.relationship}` : ""}
                 </li>
               ))}
             </ul>
           </div>
+          {adminCreated ? (
           <p>
             <span className="text-muted-foreground">Valor total do contrato:</span>{" "}
             {formatCurrency(totalAmount)}
           </p>
+          ) : (
+          <p className="text-xs text-muted-foreground">
+            Cada adulto registra a própria autorização de imagem. Para menor, a manifestação é do responsável legal identificado naquele integrante.
+          </p>
+          )}
+          {adminCreated ? (
           <p className="text-xs text-muted-foreground">
             O valor não é multiplicado pela quantidade de integrantes.
           </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -1284,12 +1337,12 @@ export function FamilyRegistrationWizard({
           className="flex-1"
           onClick={() => {
             if (step === 0) onBackToTypeChoice();
-            else setStep((s) => s - 1);
+            else setStep((current) => previousFamilyWizardStep(current, adminCreated));
           }}
         >
           Voltar
         </Button>
-        {step < STEP_LABELS.length - 1 ? (
+        {visibleIndex < visibleSteps.length - 1 ? (
           <Button type="button" className="flex-1" onClick={goNext}>
             Continuar
           </Button>

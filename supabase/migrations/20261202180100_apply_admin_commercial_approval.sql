@@ -218,6 +218,16 @@ BEGIN
     RAISE EXCEPTION 'Aluno não está pendente de aprovação' USING ERRCODE = 'P0001';
   END IF;
 
+  IF _student.pending_family_group_id IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM public.enrollment_commercial_terms t
+    WHERE t.family_group_id = _student.pending_family_group_id
+      AND t.status = 'applied'
+  ) THEN
+    PERFORM public.approve_student(_student.id, TRUE);
+    RETURN;
+  END IF;
+
   IF _mode = 'custom' AND _plan_id IS NULL THEN
     IF _payment_method NOT IN ('pix', 'boleto', 'cartao_credito', 'cartao_debito', 'dinheiro') THEN
       RAISE EXCEPTION 'Forma de pagamento não suportada.' USING ERRCODE = 'P0001';
@@ -285,7 +295,7 @@ BEGIN
         requested_training_days = _weekly_frequency,
         payment_review_status = _review,
         contracted_total_amount = _contracted,
-        contracted_monthly_amount = _monthly,
+        contracted_monthly_amount = NULL,
         commercial_defined_by = auth.uid(),
         commercial_defined_at = now(),
         updated_at = now()
@@ -1204,9 +1214,13 @@ BEGIN
       RAISE EXCEPTION 'Informe a data de nascimento de cada integrante' USING ERRCODE = 'P0001';
     END IF;
 
-    -- Minor dependents: legal guardian = family financial responsible (holder).
+    -- Menor: responsável legal identificado na manifestação individual.
     IF EXTRACT(YEAR FROM age(CURRENT_DATE, _member_birth))::INTEGER < 18 THEN
-      _member_guardian := _full_name_trimmed;
+      _member_guardian := COALESCE(
+        NULLIF(left(btrim(COALESCE(_member->'image_consent'->>'actor_name', '')), 120), ''),
+        NULLIF(left(btrim(COALESCE(_member->>'guardian_name', '')), 120), ''),
+        _full_name_trimmed
+      );
     ELSE
       _member_guardian := NULL;
     END IF;
@@ -1231,6 +1245,33 @@ BEGIN
 
     _member_ids := array_append(_member_ids, _new_student_id);
     _member_count := _member_count + 1;
+
+    IF COALESCE(_require_image_consent, FALSE) THEN
+      IF NULLIF(_member->'image_consent'->>'decision', '') IS NULL THEN
+        RAISE EXCEPTION 'Cada integrante precisa registrar a própria manifestação de uso de imagem.'
+          USING ERRCODE = 'P0001';
+      END IF;
+      PERFORM public.record_image_consent_internal(
+        _new_student_id,
+        _member->'image_consent'->>'decision',
+        COALESCE((_member->'image_consent'->>'read_confirmed')::boolean, FALSE),
+        COALESCE(NULLIF(_member->'image_consent'->>'actor_name', ''), _member_name),
+        COALESCE(
+          NULLIF(_member->'image_consent'->>'actor_role', ''),
+          CASE
+            WHEN EXTRACT(YEAR FROM age(CURRENT_DATE, _member_birth))::INTEGER < 18 THEN 'responsavel'
+            ELSE 'aluno'
+          END
+        ),
+        NULLIF(_member->'image_consent'->>'relationship', ''),
+        NULLIF(_member->'image_consent'->>'document', ''),
+        NULLIF(_member->'image_consent'->>'contact', ''),
+        COALESCE((_member->'image_consent'->>'legal_authority_confirmed')::boolean, FALSE),
+        NULLIF(_member->'image_consent'->>'term_version', ''),
+        COALESCE(_image_origin, 'inscricao_publica'),
+        NULL
+      );
+    END IF;
   END LOOP;
 
   IF _member_count < 1 THEN
@@ -1249,32 +1290,13 @@ BEGIN
   WHERE id = _family_id;
 
 
-  IF COALESCE(_require_image_consent, FALSE) THEN
-    IF _resp_student_id IS NOT NULL THEN
-      PERFORM public.record_image_consent_internal(
-        _resp_student_id, _image_decision, COALESCE(_image_read_confirmed, FALSE),
-        _image_actor_name, _image_actor_role, _image_relationship, _image_document,
-        _image_contact, COALESCE(_image_legal_authority, FALSE), _image_term_version,
-        COALESCE(_image_origin, 'inscricao_publica'), NULL
-      );
-    END IF;
-    IF _member_ids IS NOT NULL THEN
-      FOREACH _new_student_id IN ARRAY _member_ids LOOP
-        IF _new_student_id IS DISTINCT FROM _resp_student_id AND EXISTS (
-          SELECT 1 FROM public.students s
-          WHERE s.id = _new_student_id
-            AND s.birth_date IS NOT NULL
-            AND EXTRACT(YEAR FROM age(CURRENT_DATE, s.birth_date))::INTEGER < 18
-        ) THEN
-          PERFORM public.record_image_consent_internal(
-            _new_student_id, _image_decision, COALESCE(_image_read_confirmed, FALSE),
-            COALESCE(_image_actor_name, _full_name_trimmed), 'responsavel',
-            COALESCE(_image_relationship, 'responsável legal'), _image_document, _image_contact,
-            TRUE, _image_term_version, COALESCE(_image_origin, 'inscricao_publica'), NULL
-          );
-        END IF;
-      END LOOP;
-    END IF;
+  IF COALESCE(_require_image_consent, FALSE) AND _resp_student_id IS NOT NULL THEN
+    PERFORM public.record_image_consent_internal(
+      _resp_student_id, _image_decision, COALESCE(_image_read_confirmed, FALSE),
+      _image_actor_name, _image_actor_role, _image_relationship, _image_document,
+      _image_contact, COALESCE(_image_legal_authority, FALSE), _image_term_version,
+      COALESCE(_image_origin, 'inscricao_publica'), NULL
+    );
   END IF;
 
 

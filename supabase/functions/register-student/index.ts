@@ -21,6 +21,7 @@ type FamilyWizardMember = {
   guardian_name?: string | null;
   notes?: string | null;
   existing_student_id?: string | null;
+  image_consent?: Record<string, unknown> | null;
 };
 
 type RegisterBody = {
@@ -378,12 +379,14 @@ Deno.serve(async (req) => {
       ? body.members.map((m) => {
           const birth = String(m.birth_date ?? "").trim();
           const minor = birth ? isMinor(birth) : false;
+          const consentActor = m.image_consent && typeof m.image_consent === "object"
+            ? String(m.image_consent.actor_name ?? "").trim()
+            : "";
           return {
             ...m,
             degrees: 0,
             training_days: publicSignup ? null : m.training_days ?? null,
-            // Family holder is the legal guardian of minor dependents (ignore client value).
-            guardian_name: minor ? financialResponsibleName || fullName : null,
+            guardian_name: minor ? consentActor || financialResponsibleName || fullName : null,
           };
         })
       : [];
@@ -469,7 +472,7 @@ Deno.serve(async (req) => {
     const imageConsent = body.image_consent && typeof body.image_consent === "object"
       ? body.image_consent as Record<string, unknown>
       : null;
-    if (publicSignup) {
+    if (publicSignup && (!isFamilyWizard || responsibleTrains)) {
       const decision = String(imageConsent?.decision ?? "");
       const minor = isMinor(birthDate);
       if (imageConsent?.read_confirmed !== true) {
@@ -501,6 +504,46 @@ Deno.serve(async (req) => {
           JSON.stringify({ error: "O aluno adulto registra a própria decisão." }),
           { status: 400, headers },
         );
+      }
+    }
+
+    if (publicSignup && isFamilyWizard) {
+      for (const member of wizardMembers) {
+        if (member.existing_student_id) continue;
+        const consent = member.image_consent;
+        const memberBirth = String(member.birth_date ?? "");
+        const memberMinor = memberBirth ? isMinor(memberBirth) : false;
+        const decision = String(consent?.decision ?? "");
+        if (consent?.read_confirmed !== true) {
+          return new Response(
+            JSON.stringify({ error: "Cada integrante precisa confirmar a leitura do termo de imagem." }),
+            { status: 400, headers },
+          );
+        }
+        if (decision !== "autorizado" && decision !== "nao_autorizado") {
+          return new Response(
+            JSON.stringify({ error: "Cada integrante precisa da própria manifestação de uso de imagem." }),
+            { status: 400, headers },
+          );
+        }
+        if (String(consent?.term_version ?? "") !== "2026-12-02-minuta-1") {
+          return new Response(JSON.stringify({ error: "Versão do termo de imagem inválida." }), {
+            status: 400,
+            headers,
+          });
+        }
+        if (memberMinor && (consent?.actor_role !== "responsavel" || consent?.legal_authority_confirmed !== true)) {
+          return new Response(
+            JSON.stringify({ error: "A decisão de menor de idade deve ser do responsável legal daquele integrante." }),
+            { status: 400, headers },
+          );
+        }
+        if (!memberMinor && consent?.actor_role !== "aluno") {
+          return new Response(
+            JSON.stringify({ error: "Cada adulto registra a própria decisão de uso de imagem." }),
+            { status: 400, headers },
+          );
+        }
       }
     }
 

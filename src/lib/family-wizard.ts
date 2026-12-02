@@ -1,6 +1,8 @@
 /** Pure helpers for Family Plan registration V2 (testable, no I/O). */
 
 import { BELTS } from "@/lib/constants";
+import { emptyImageConsentForm, type ImageConsentFormValue } from "@/components/ImageConsentFields";
+import { IMAGE_CONSENT_VERSION, validateConsentSubmission } from "@/lib/image-consent";
 import { isMinor, validateStudentBirthFields } from "@/lib/student-age";
 
 export const FAMILY_RELATIONSHIPS = [
@@ -30,6 +32,7 @@ export type FamilyWizardMemberDraft = {
   guardianName: string;
   notes: string;
   existingStudentId?: string;
+  imageConsent?: ImageConsentFormValue;
 };
 
 export type FamilyWizardResponsibleDraft = {
@@ -59,7 +62,27 @@ export function createEmptyMemberDraft(trainingDays = 3): FamilyWizardMemberDraf
     relationship: "filho",
     guardianName: "",
     notes: "",
+    imageConsent: emptyImageConsentForm(),
   };
+}
+
+export const PUBLIC_FAMILY_STEP_LABELS = [
+  "Responsável financeiro",
+  "Integrantes",
+  "Resumo",
+] as const;
+
+/** Inscrição pública não passa pelas etapas de plano e pagamento. */
+export function nextFamilyWizardStep(step: number, adminCreated: boolean): number {
+  if (adminCreated) return Math.min(step + 1, 4);
+  if (step <= 0) return 2;
+  return 4;
+}
+
+export function previousFamilyWizardStep(step: number, adminCreated: boolean): number {
+  if (adminCreated) return Math.max(step - 1, 0);
+  if (step >= 4) return 2;
+  return 0;
 }
 
 export function isValidBelt(belt: string): boolean {
@@ -119,6 +142,7 @@ export function validateFamilyWizardMembers(
     financialResponsibleName?: string | null;
     expectedPractitionerCount?: number | null;
     requireFrequency?: boolean;
+    requireImageConsent?: boolean;
   },
 ): { ok: true } | { ok: false; error: string } {
   const responsibleTrains = options?.responsibleTrains === true;
@@ -189,6 +213,22 @@ export function validateFamilyWizardMembers(
       requireFrequency: options?.requireFrequency,
     });
     if (sports) return { ok: false, error: sports };
+
+    if (options?.requireImageConsent) {
+      const consent = m.imageConsent;
+      const minor = isMinor(m.birthDate);
+      const consentError = validateConsentSubmission({
+        birthDate: m.birthDate,
+        readConfirmed: consent?.readConfirmed === true,
+        decision: consent?.decision ?? "",
+        termVersion: IMAGE_CONSENT_VERSION,
+        actorRole: minor ? "responsavel" : "aluno",
+        actorName: minor ? consent?.actorName : m.fullName,
+        relationship: consent?.relationship,
+        legalAuthorityConfirmed: consent?.legalAuthorityConfirmed === true,
+      });
+      if (consentError) return { ok: false, error: `${m.fullName.trim()}: ${consentError}` };
+    }
   }
 
   if (expected != null) {
@@ -208,7 +248,28 @@ export function buildFamilyWizardMemberPayload(
   financialResponsibleName?: string | null,
 ) {
   const holder = String(financialResponsibleName ?? "").trim();
-  return members.map((m) => {
+  return members.map((m): {
+    existing_student_id?: string;
+    full_name?: string;
+    birth_date?: string;
+    belt?: string;
+    degrees: number;
+    training_days: number | null;
+    relationship: string;
+    guardian_name: string | null;
+    notes: string | null;
+    image_consent?: {
+      read_confirmed: boolean;
+      decision: string;
+      term_version: string;
+      actor_name: string;
+      actor_role: string;
+      relationship: string | null;
+      document: string | null;
+      contact: string | null;
+      legal_authority_confirmed: boolean;
+    };
+  } => {
     if (m.mode === "link" && m.existingStudentId) {
       return {
         existing_student_id: m.existingStudentId,
@@ -217,10 +278,15 @@ export function buildFamilyWizardMemberPayload(
         belt: m.belt || undefined,
         degrees: 0,
         relationship: m.relationship.trim() || "integrante",
+        guardian_name: null,
         notes: m.notes.trim() || null,
       };
     }
     const minor = isMinor(m.birthDate);
+    const consent = m.imageConsent;
+    const guardianName = minor
+      ? consent?.actorName.trim() || holder || null
+      : null;
     return {
       full_name: m.fullName.trim(),
       birth_date: m.birthDate,
@@ -228,8 +294,23 @@ export function buildFamilyWizardMemberPayload(
       degrees: 0,
       training_days: m.trainingDays,
       relationship: m.relationship.trim() || "integrante",
-      guardian_name: minor ? holder || null : null,
+      guardian_name: guardianName,
       notes: m.notes.trim() || null,
+      ...(consent?.decision
+        ? {
+            image_consent: {
+              read_confirmed: consent.readConfirmed,
+              decision: consent.decision,
+              term_version: IMAGE_CONSENT_VERSION,
+              actor_name: minor ? consent.actorName.trim() : m.fullName.trim(),
+              actor_role: minor ? "responsavel" : "aluno",
+              relationship: consent.relationship.trim() || null,
+              document: consent.document || null,
+              contact: consent.contact.trim() || null,
+              legal_authority_confirmed: minor ? consent.legalAuthorityConfirmed : false,
+            },
+          }
+        : {}),
     };
   });
 }
