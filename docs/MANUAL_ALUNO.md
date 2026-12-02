@@ -26,7 +26,8 @@ Ele ainda não está disponível na versão publicada do site.
 
 O acesso é feito em Login, com WhatsApp e senha. A recuperação de senha fica em Recuperar senha.
 Enquanto a administração não aprovar, o plano ainda não está contratado.
-Depois da aprovação, Meu financeiro mostra o valor contratado somente para consulta. O aluno não altera preço nem forma de pagamento.
+Depois da aprovação, Meu financeiro mostra o valor contratado somente para consulta. O aluno não altera preço, não confirma pagamento e não muda a forma de pagamento.
+Um contrato antecipado quitado, inclusive o anual parcelado pela operadora do cartão, continua mostrando os meses da vigência como pagos. Uma mensalidade presencial mostra cada competência em separado.
 Meu perfil permite consultar a autorização de imagem. Menor não substitui a manifestação do responsável. Ao completar 18 anos, a autorização do responsável não vira automaticamente uma autorização de adulto.
 
 ## Celular

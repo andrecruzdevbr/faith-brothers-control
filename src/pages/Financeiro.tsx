@@ -34,6 +34,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PlanCatalogManager } from "@/components/PlanCatalogManager";
+import { InPersonPaymentDialog } from "@/components/InPersonPaymentDialog";
+import { brazilCivilDate } from "@/lib/in-person-monthly";
 import { BILLING_STATUS_LABELS, PAGE_SIZE } from "@/lib/constants";
 import {
   formatBillingSettingsLabel,
@@ -148,6 +150,24 @@ const Financeiro = () => {
     isFetching,
     refetch: refetchBillings,
   } = useBillings(page, statusFilter);
+  const [inPersonBilling, setInPersonBilling] = useState<{
+    id: string;
+    amount: number;
+    due_date: string;
+    reference_month: string;
+    studentName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin || !academyId) return;
+    const rpc = supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ error: { message: string } | null }>;
+    void rpc("refresh_in_person_overdue", { _today: brazilCivilDate(new Date()) }).then(() => {
+      void refetchBillings();
+    });
+  }, [isAdmin, academyId, refetchBillings]);
 
   const dueDay = settings?.billing?.boleto_due_day ?? 15;
   const issueDay = settings?.billing?.boleto_issue_day ?? DEFAULT_BOLETO_ISSUE_DAY;
@@ -781,7 +801,9 @@ const Financeiro = () => {
                   const student = Array.isArray(b.students) ? b.students[0] : b.students;
                   const plan = Array.isArray(b.plans) ? b.plans[0] : b.plans;
                   const s = statusStyles[b.status] ?? { label: BILLING_STATUS_LABELS[b.status] ?? b.status, class: "text-muted-foreground bg-secondary" };
-                  const canSend = isAdmin && b.status !== "pago" && b.status !== "cancelado";
+                  const inPerson = b.collection_channel === "in_person" && !b.boleto_url && !b.asaas_payment_id;
+                  const canSend = isAdmin && !inPerson && b.status !== "pago" && b.status !== "cancelado";
+                  const canConfirmInPerson = isAdmin && inPerson && b.status !== "pago" && b.status !== "cancelado";
                   const alreadySent = b.status === "enviado_whatsapp" || !!b.whatsapp_sent_at;
 
                   return (
@@ -796,6 +818,22 @@ const Financeiro = () => {
                       {isAdmin && (
                         <td className="px-4 py-3">
                           <div className="flex gap-2">
+                            {canConfirmInPerson && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => setInPersonBilling({
+                                  id: b.id,
+                                  amount: Number(b.amount),
+                                  due_date: b.due_date,
+                                  reference_month: b.reference_month,
+                                  studentName: student?.full_name ?? "Aluno",
+                                })}
+                              >
+                                Confirmar recebimento
+                              </Button>
+                            )}
                             {b.boleto_url && (
                               <a
                                 href={b.boleto_url}
@@ -969,6 +1007,17 @@ const Financeiro = () => {
           )}
         </DialogContent>
       </Dialog>
+      <InPersonPaymentDialog
+        open={!!inPersonBilling}
+        billing={inPersonBilling}
+        onOpenChange={(open) => {
+          if (!open) setInPersonBilling(null);
+        }}
+        onConfirmed={async () => {
+          await refetchBillings();
+          await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+        }}
+      />
     </div>
   );
 };

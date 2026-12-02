@@ -256,6 +256,9 @@ export type Database = {
           amount: number
           asaas_payment_id: string | null
           boleto_url: string | null
+          collection_channel: string
+          confirmation_notes: string | null
+          confirmed_by: string | null
           created_at: string
           due_date: string
           id: string
@@ -264,6 +267,7 @@ export type Database = {
           last_error: string | null
           paid_at: string | null
           plan_id: string | null
+          received_on: string | null
           reference_month: string
           status: Database["public"]["Enums"]["billing_status"]
           student_id: string

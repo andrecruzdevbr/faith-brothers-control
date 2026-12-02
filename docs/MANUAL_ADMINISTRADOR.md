@@ -30,7 +30,10 @@ O valor negociado fica em `enrollment_commercial_terms` e em `students.contracte
 Alterar o catálogo depois não reescreve um contrato já gravado.
 
 Formas usadas pelo sistema: PIX, boleto, cartão de crédito, cartão de débito e dinheiro.
-Boleto é cobrança recorrente. Nas outras formas, o total do contrato é parcelado e a soma das parcelas fecha com o valor contratado.
+Boleto continua sendo a cobrança recorrente do Asaas, com o vencimento já configurado da academia.
+PIX e pacotes de três, seis ou doze meses continuam quitados numa única confirmação. As parcelas da operadora do cartão não viram novas mensalidades. Os meses já pagos permanecem pagos.
+Mensalidade presencial é outra condição: vigência de um mês, em dinheiro, débito ou crédito, sem parcelamento do pacote. Cada competência vence no dia gravado na condição, que nas novas mensalidades é o dia 15, e segue no prazo durante esse dia inteiro. No dia seguinte, a competência ainda pendente aparece como vencida para o administrador. A confirmação registra o valor da competência, a data do recebimento e quem confirmou. Ela não emite boleto, não envia WhatsApp e não quita os meses seguintes.
+Um vencimento já gravado com outro dia não é reescrito.
 
 ## Autorização de imagem
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +29,7 @@ import {
   type SupportedPaymentMethod,
 } from "@/lib/commercial-terms";
 import { consentDisplayStatus, type StoredConsent } from "@/lib/image-consent";
+import { brazilCivilDate, settlementKind } from "@/lib/in-person-monthly";
 import { formatAgeDisplay } from "@/lib/student-age";
 
 type StudentRef = {
@@ -74,6 +75,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
   const [contractedTotal, setContractedTotal] = useState("");
   const [startsOn, setStartsOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDay, setDueDay] = useState("10");
+  const dueDayTouched = useRef(false);
   const [notes, setNotes] = useState("");
   const [customName, setCustomName] = useState("");
   const [customFrequency, setCustomFrequency] = useState("3");
@@ -88,6 +90,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     if (!open || !student) return;
     setConfirming(false);
     setError(null);
+    dueDayTouched.current = false;
     setMode("official");
     setPlanId("");
     setPaymentMethod("");
@@ -190,6 +193,21 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     }
   }, [mode, plan, paymentMethod, installments, contractedTotal, startsOn, dueDay, customName, customFrequency, customDuration]);
 
+  const settlement = snapshot
+    ? settlementKind({
+      paymentMethod: snapshot.paymentMethod,
+      billingMode: snapshot.billingMode,
+      durationMonths: snapshot.durationMonths,
+      installments: snapshot.installments,
+    })
+    : null;
+
+  useEffect(() => {
+    if (settlement === "monthly_in_person" && !dueDayTouched.current && dueDay !== "15") {
+      setDueDay("15");
+    }
+  }, [settlement, dueDay]);
+
   const previewError = useMemo(() => {
     if (!paymentMethod && mode === "official" && !plan) return null;
     try {
@@ -244,6 +262,13 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         _duration_months: snapshot.mode === "custom" ? snapshot.durationMonths : null,
       });
       if (rpcError) throw new Error(rpcError.message);
+      if (settlement === "monthly_in_person") {
+        const { error: monthlyError } = await rpc("activate_in_person_monthly_enrollment", {
+          _student_id: student.id,
+          _today: brazilCivilDate(new Date()),
+        });
+        if (monthlyError) throw new Error(monthlyError.message);
+      }
       await onApproved(student.id);
       onOpenChange(false);
     } catch (err) {
@@ -289,6 +314,11 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
             </p>
             <p><strong>Vencimentos:</strong> {dueDateLabels(snapshot).join(", ") || "Informe a data de início"}</p>
             <p><strong>Uso de imagem:</strong> {consentLabel}</p>
+            {settlement === "monthly_in_person" ? (
+              <p className="text-xs text-muted-foreground">
+                Mensalidade presencial. Cada competência é confirmada pelo administrador. O vencimento desta condição é o dia informado e o atraso começa no dia seguinte. Um pacote antecipado de vários meses não usa esta regra.
+              </p>
+            ) : null}
             <p className="text-xs text-muted-foreground">
               A recusa da autorização de imagem não impede esta aprovação. Nenhuma cobrança é marcada como paga apenas pela escolha da forma de pagamento.
             </p>
@@ -387,7 +417,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
               </div>
               <div className="space-y-1">
                 <Label htmlFor="due-day">Vencimento (dia)</Label>
-                <Input id="due-day" inputMode="numeric" className="min-h-11" value={dueDay} onChange={(event) => setDueDay(event.target.value.replace(/\D/g, "").slice(0, 2))} />
+                <Input id="due-day" inputMode="numeric" className="min-h-11" value={dueDay} onChange={(event) => { dueDayTouched.current = true; setDueDay(event.target.value.replace(/\D/g, "").slice(0, 2)); }} />
               </div>
             </div>
             <div className="space-y-1">
