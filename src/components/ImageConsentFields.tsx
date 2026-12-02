@@ -57,7 +57,12 @@ export function ImageConsentFields({ birthDate, value, onChange, error }: Props)
         </p>
       </div>
 
-      <div className="max-h-64 overflow-y-auto rounded-xl border border-border bg-secondary/30 p-3 text-sm leading-relaxed whitespace-pre-wrap">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Texto do termo de autorização de imagem"
+        className="max-h-64 overflow-y-auto rounded-xl border border-border bg-secondary/30 p-3 text-sm leading-relaxed whitespace-pre-wrap"
+      >
         <p className="font-medium">{term.title}</p>
         <p className="mt-2">{term.body}</p>
       </div>

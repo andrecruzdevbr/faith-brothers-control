@@ -1,0 +1,78 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [5 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 2469 >>
+stream
+BT
+/F1 11 Tf
+50 800 Td
+14 TL
+(Manual do aluno) Tj
+T* () Tj
+T* (Este manual descreve o fluxo da branch feat/admin-enrollment-image-consent.) Tj
+T* (Ele ainda n\343o est\341 dispon\355vel na vers\343o publicada do site.) Tj
+T* () Tj
+T* (Cadastro individual) Tj
+T* () Tj
+T* (1. Em Cadastro de aluno, escolha o cadastro individual.) Tj
+T* (2. Informe dados pessoais, documentos, nascimento, contatos, endere\347o quando pedido e a fa) Tj
+T* (ixa.) Tj
+T* (3. Se for menor de 18 anos, o respons\341vel legal identificado registra a decis\343o de uso de ) Tj
+T* (imagem.) Tj
+T* (4. Adulto registra a pr\363pria decis\343o, depois de confirmar a leitura do termo.) Tj
+T* (5. Autorizar \351 facultativo. Recusar n\343o impede o cadastro.) Tj
+T* (6. N\343o h\341 escolha de categoria comercial, plano, valor ou pagamento.) Tj
+T* (7. Ao concluir, a inscri\347\343o fica pendente. A mensagem confirma que a administra\347\343o entrar\341) Tj
+T* ( em contato para definir o plano e o pagamento.) Tj
+T* () Tj
+T* (Cadastro familiar) Tj
+T* () Tj
+T* (1. Escolha o cadastro familiar quando a academia disponibilizar essa op\347\343o.) Tj
+T* (2. O respons\341vel financeiro informa os pr\363prios dados e se tamb\351m vai treinar.) Tj
+T* (3. Cada integrante entra com dados, v\355nculo familiar e faixa.) Tj
+T* (4. Cada adulto registra a pr\363pria autoriza\347\343o de imagem.) Tj
+T* (5. Para cada menor, o respons\341vel legal daquele integrante registra a manifesta\347\343o.) Tj
+T* (6. Plano, frequ\352ncia contratada, valor e pagamento n\343o s\343o escolhidos nesta etapa.) Tj
+T* () Tj
+T* (Depois do cadastro) Tj
+T* () Tj
+T* (O acesso \351 feito em Login, com WhatsApp e senha. A recupera\347\343o de senha fica em Recuperar ) Tj
+T* (senha.) Tj
+T* (Enquanto a administra\347\343o n\343o aprovar, o plano ainda n\343o est\341 contratado.) Tj
+T* (Depois da aprova\347\343o, Meu financeiro mostra o valor contratado somente para consulta. O alu) Tj
+T* (no n\343o altera pre\347o nem forma de pagamento.) Tj
+T* (Meu perfil permite consultar a autoriza\347\343o de imagem. Menor n\343o substitui a manifesta\347\343o d) Tj
+T* (o respons\341vel. Ao completar 18 anos, a autoriza\347\343o do respons\341vel n\343o vira automaticamente) Tj
+T* ( uma autoriza\347\343o de adulto.) Tj
+T* () Tj
+T* (Celular) Tj
+T* () Tj
+T* (O cadastro, o login e a \341rea do aluno devem ser usados na vertical ou na horizontal, sem c) Tj
+T* (orte do bot\343o de concluir nem do termo de imagem.) Tj
+T* () Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000212 00000 n 
+0000002733 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+2859
+%%EOF

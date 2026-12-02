@@ -250,9 +250,9 @@ const Cadastro = () => {
     <div className="min-h-dvh bg-background flex items-center justify-center px-4 py-6 sm:py-10">
       <div className="mx-auto w-full max-w-lg rounded-3xl border border-border bg-card shadow-card overflow-hidden">
         <section className="gradient-primary p-4 text-primary-foreground text-center sm:p-8">
-          <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground/80">Faith Brothers</p>
+          <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground">Faith Brothers</p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-wide">Cadastro de Aluno</h1>
-          <p className="mt-2 text-sm text-primary-foreground/85">
+          <p className="mt-2 text-sm text-primary-foreground">
             Crie sua conta para acompanhar treinos, graduação e pagamentos
           </p>
         </section>

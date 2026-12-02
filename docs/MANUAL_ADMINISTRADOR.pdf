@@ -1,0 +1,105 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [5 0 R 7 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 2763 >>
+stream
+BT
+/F1 11 Tf
+50 800 Td
+14 TL
+(Manual do administrador) Tj
+T* () Tj
+T* (Este manual descreve o fluxo da branch feat/admin-enrollment-image-consent.) Tj
+T* (Ele ainda n\343o est\341 publicado em https://faith-brothers-control.vercel.app.) Tj
+T* (As telas autenticadas n\343o foram homologadas com sess\343o real nesta entrega.) Tj
+T* () Tj
+T* (Aprova\347\343o individual) Tj
+T* () Tj
+T* (1. Abra Alunos e localize a inscri\347\343o pendente.) Tj
+T* (2. A aprova\347\343o s\363 continua depois da confirma\347\343o comercial.) Tj
+T* (3. Escolha um plano oficial do cat\341logo ou um plano personalizado daquele aluno.) Tj
+T* (4. Confira frequ\352ncia, vig\352ncia, valor contratado, forma de pagamento, parcelas e vencimen) Tj
+T* (tos no resumo.) Tj
+T* (5. Confirme. A escolha da forma de pagamento n\343o marca a cobran\347a como paga.) Tj
+T* (6. A recusa de uso de imagem n\343o impede a aprova\347\343o.) Tj
+T* () Tj
+T* (Iniciante e veterano s\343o categorias antigas. Uma inscri\347\343o nova n\343o precisa delas. Cadastr) Tj
+T* (os e contratos j\341 formalizados permanecem como est\343o.) Tj
+T* () Tj
+T* (Aprova\347\343o familiar) Tj
+T* () Tj
+T* (1. O cadastro familiar chega pendente, com respons\341vel financeiro e integrantes.) Tj
+T* (2. Selecione um plano familiar oficial ou registre condi\347\365es personalizadas do grupo.) Tj
+T* (3. O valor do pacote n\343o \351 multiplicado pelo n\372mero de integrantes.) Tj
+T* (4. Aprovar os demais integrantes reutiliza a condi\347\343o j\341 aplicada. N\343o cria um segundo con) Tj
+T* (trato.) Tj
+T* (5. A cobran\347a recorrente, quando existir, fica no aluno \342ncora. Integrante coberto n\343o dev) Tj
+T* (e gerar cobran\347a pr\363pria.) Tj
+T* () Tj
+T* (Planos e pagamentos) Tj
+T* () Tj
+T* (Planos oficiais, frequ\352ncias, vig\352ncias e pre\347os do cat\341logo continuam iguais.) Tj
+T* (O valor negociado fica em enrollment_commercial_terms e em students.contracted_total_amoun) Tj
+T* (t e students.contracted_monthly_amount.) Tj
+T* (Alterar o cat\341logo depois n\343o reescreve um contrato j\341 gravado.) Tj
+T* () Tj
+T* (Formas usadas pelo sistema: PIX, boleto, cart\343o de cr\351dito, cart\343o de d\351bito e dinheiro.) Tj
+T* (Boleto \351 cobran\347a recorrente. Nas outras formas, o total do contrato \351 parcelado e a soma ) Tj
+T* (das parcelas fecha com o valor contratado.) Tj
+T* () Tj
+T* (Autoriza\347\343o de imagem) Tj
+T* () Tj
+T* (Em Alunos, a se\347\343o Termos e autoriza\347\365es mostra AUTORIZADO, N\303O AUTORIZADO, REVOGADO, PEND) Tj
+T* (ENTE DE VALIDA\307\303O ou SEM REGISTRO DE AUTORIZA\307\303O.) Tj
+T* (A valida\347\343o de identidade registra um evento. Ela n\343o transforma uma recusa em autoriza\347\343o) Tj
+T* ( nem cria consentimento para quem n\343o manifestou.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 544 >>
+stream
+BT
+/F1 11 Tf
+50 800 Td
+14 TL
+(O PDF reproduz o texto e a decis\343o armazenados. N\343o \351 assinatura digital certificada.) Tj
+T* (A revoga\347\343o \351 gratuita e n\343o cancela matr\355cula, plano ou pagamento.) Tj
+T* (Aluno antigo sem registro permanece sem autoriza\347\343o. N\343o h\341 consentimento presumido.) Tj
+T* () Tj
+T* (Celular) Tj
+T* () Tj
+T* (O menu, as tabelas e os di\341logos devem caber na largura da tela. Tabelas largas rolam dent) Tj
+T* (ro da pr\363pria \341rea, sem esconder o restante da p\341gina.) Tj
+T* () Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000003033 00000 n 
+0000003159 00000 n 
+0000003754 00000 n 
+trailer << /Size 8 /Root 1 0 R >>
+startxref
+3880
+%%EOF

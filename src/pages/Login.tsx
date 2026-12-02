@@ -72,9 +72,9 @@ const Login = () => {
       <div className="mx-auto w-full max-w-md rounded-3xl border border-border bg-card shadow-card overflow-hidden">
 
         <section className="gradient-primary p-4 text-primary-foreground text-center sm:p-8">
-          <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground/80">Faith Brothers</p>
+          <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground">Faith Brothers</p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-wide">Acesse sua conta</h1>
-          <p className="mt-2 text-sm text-primary-foreground/85">Entre com seu WhatsApp e senha</p>
+          <p className="mt-2 text-sm text-primary-foreground">Entre com seu WhatsApp e senha</p>
         </section>
 
         <section className="p-4 sm:p-8">

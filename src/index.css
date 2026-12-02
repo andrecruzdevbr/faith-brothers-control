@@ -117,6 +117,9 @@
 }
 
 /* Scrollbar styling */
+a.text-primary {
+  color: hsl(355 85% 74%);
+}
 ::-webkit-scrollbar {
   width: 6px;
 }
