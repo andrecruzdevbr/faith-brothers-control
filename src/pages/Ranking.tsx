@@ -23,7 +23,7 @@ const Ranking = () => {
     return (
       <div className="space-y-6">
         <Skeleton className="h-10 w-48" />
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-32 rounded-xl" />)}
         </div>
         <Skeleton className="h-96 rounded-xl" />

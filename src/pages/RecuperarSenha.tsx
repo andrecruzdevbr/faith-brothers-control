@@ -141,9 +141,9 @@ const RecuperarSenha = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
+    <div className="min-h-dvh bg-background flex items-center justify-center px-4 py-6 sm:py-10">
       <div className="mx-auto w-full max-w-md rounded-3xl border border-border bg-card shadow-card overflow-hidden">
-        <section className="gradient-primary p-8 text-primary-foreground text-center">
+        <section className="gradient-primary p-4 text-primary-foreground text-center sm:p-8">
           <p className="text-xs uppercase tracking-[0.35em] text-primary-foreground/80">Faith Brothers</p>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-wide">Recuperar Senha</h1>
           <p className="mt-2 text-sm text-primary-foreground/85">
@@ -151,7 +151,7 @@ const RecuperarSenha = () => {
           </p>
         </section>
 
-        <section className="p-8">
+        <section className="p-4 sm:p-8">
           {step === "request" ? (
             <form
               key="request-step"

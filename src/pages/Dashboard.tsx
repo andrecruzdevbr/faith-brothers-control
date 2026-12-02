@@ -196,7 +196,7 @@ const Dashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.1 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.1 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <h3 className="font-display text-lg font-bold tracking-wider mb-4">FATURAMENTO MENSAL</h3>
           {loadingRevenue ? (
             <Skeleton className="h-[250px] w-full rounded-lg" />
@@ -227,7 +227,7 @@ const Dashboard = () => {
           )}
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.15 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.15 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <h3 className="font-display text-lg font-bold tracking-wider mb-4">FREQUÊNCIA SEMANAL</h3>
           {loadingFrequency ? (
             <Skeleton className="h-[250px] w-full rounded-lg" />
@@ -254,7 +254,7 @@ const Dashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.2 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.2 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-2 mb-4">
             <UserPlus className="h-5 w-5 text-primary" />
             <h3 className="font-display text-lg font-bold tracking-wider">NOVOS ALUNOS</h3>
@@ -273,7 +273,7 @@ const Dashboard = () => {
           </div>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.25 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.25 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-2 mb-4">
             <GraduationCap className="h-5 w-5 text-primary" />
             <h3 className="font-display text-lg font-bold tracking-wider">GRADUAÇÕES RECENTES</h3>
@@ -320,7 +320,7 @@ const Dashboard = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.35 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.35 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-2 mb-4">
             <Trophy className="h-5 w-5 text-primary" />
             <h3 className="font-display text-lg font-bold tracking-wider">RANKING DO MÊS</h3>
@@ -362,7 +362,7 @@ const Dashboard = () => {
           )}
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.4 }} className="rounded-xl border border-border bg-card p-5 shadow-card">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.4 }} className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-center gap-2 mb-4">
             <AlertTriangle className="h-5 w-5 text-warning" />
             <h3 className="font-display text-lg font-bold tracking-wider">RISCO DE EVASÃO</h3>
