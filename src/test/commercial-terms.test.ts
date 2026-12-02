@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   billingAmountFromContract,
   buildCommercialSnapshot,
+  buildCustomCommercialSnapshot,
   needsAdminCommercialDefinition,
   negotiatedValueChangesCatalog,
   officialContractedTotal,
@@ -47,6 +48,21 @@ describe("commercial terms", () => {
     });
     expect(snapshot.contractedTotal).toBe(1155);
     expect(snapshot.catalogTotal).toBe(officialContractedTotal(officialPlan));
+    expect(negotiatedValueChangesCatalog()).toBe(false);
+  });
+
+  it("splits a negotiated semester into six installments of 150", () => {
+    const snapshot = buildCustomCommercialSnapshot({
+      planName: "Semestral negociado",
+      weeklyFrequency: 3,
+      durationMonths: 6,
+      paymentMethod: "cartao_credito",
+      installments: 6,
+      contractedTotal: 900,
+    });
+    expect(snapshot.planId).toBeNull();
+    expect(snapshot.catalogTotal).toBe(0);
+    expect(snapshot.installmentAmounts).toEqual([150, 150, 150, 150, 150, 150]);
     expect(negotiatedValueChangesCatalog()).toBe(false);
   });
 

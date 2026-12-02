@@ -339,9 +339,11 @@ Deno.serve(async (req) => {
     const installments = publicSignup || body.installments == null || body.installments === undefined
       ? null
       : Number(body.installments);
-    const registrationAudience = body.registration_audience
-      ? String(body.registration_audience).trim()
-      : null;
+    const registrationAudience = publicSignup
+      ? null
+      : body.registration_audience
+        ? String(body.registration_audience).trim()
+        : null;
     const requestedTrainingDays = publicSignup
       || body.requested_training_days == null
       || body.requested_training_days === undefined
@@ -835,11 +837,7 @@ Deno.serve(async (req) => {
           _financial_responsible_name: financialResponsibleName,
           _financial_responsible_phone: financialResponsiblePhone,
           _financial_responsible_email: financialResponsibleEmail,
-          _registration_audience: isVeteran
-            ? "veterano"
-            : registrationAudience === "new_student" || !registrationAudience
-              ? "new_student"
-              : registrationAudience,
+          _registration_audience: publicSignup ? null : (isVeteran ? "veterano" : registrationAudience),
           _requested_training_days: isVeteran ? requestedTrainingDays : null,
           _require_image_consent: publicSignup,
           _image_decision: imageConsent ? String(imageConsent.decision ?? "") : null,

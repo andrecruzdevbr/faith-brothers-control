@@ -36,7 +36,7 @@ export type CatalogPlanRef = {
 
 export type CommercialSnapshot = {
   mode: CommercialMode;
-  planId: string;
+  planId: string | null;
   planName: string;
   audience: string | null;
   category: string | null;
@@ -231,6 +231,73 @@ export function buildCommercialSnapshot(input: CommercialDraftInput): Commercial
   };
 }
 
+export const CUSTOM_DURATION_OPTIONS = [
+  { months: 1, label: "Mensal" },
+  { months: 3, label: "Trimestral" },
+  { months: 6, label: "Semestral" },
+  { months: 12, label: "Anual" },
+] as const;
+
+/** Plano personalizado não cria item no catálogo e não herda preço oficial. */
+export function buildCustomCommercialSnapshot(input: {
+  planName: string;
+  weeklyFrequency: number;
+  durationMonths: number;
+  paymentMethod: string;
+  installments?: number | null;
+  contractedTotal: number;
+  startsOn?: string | null;
+  dueDay?: number | null;
+}): CommercialSnapshot {
+  const planName = input.planName.trim();
+  if (planName.length < 3) throw new Error("Informe o nome ou a descrição do plano.");
+  if (![1, 2, 3, 5].includes(input.weeklyFrequency)) {
+    throw new Error("Frequência semanal inválida.");
+  }
+  if (!CUSTOM_DURATION_OPTIONS.some((option) => option.months === input.durationMonths)) {
+    throw new Error("Vigência inválida.");
+  }
+  if (!isSupportedPaymentMethod(input.paymentMethod)) {
+    throw new Error("Forma de pagamento não suportada.");
+  }
+  const contractedTotal = roundMoney(Number(input.contractedTotal));
+  if (!Number.isFinite(contractedTotal) || contractedTotal <= 0) {
+    throw new Error("Informe o valor negociado.");
+  }
+  const recurring = input.paymentMethod === "boleto";
+  let installments: number | null = recurring ? null : Math.max(1, Number(input.installments || 1));
+  if (!recurring && input.paymentMethod !== "cartao_credito") installments = 1;
+  if (!recurring && input.paymentMethod === "cartao_credito" && (installments ?? 1) > 12) {
+    throw new Error("Quantidade de parcelas inválida.");
+  }
+  if (input.dueDay != null && (input.dueDay < 1 || input.dueDay > 28)) {
+    throw new Error("O dia de vencimento deve estar entre 1 e 28.");
+  }
+  const contractedMonthly = recurring
+    ? contractedTotal
+    : roundMoney(contractedTotal / input.durationMonths);
+  return {
+    mode: "custom",
+    planId: null,
+    planName,
+    audience: null,
+    category: "personalizado",
+    weeklyFrequency: input.weeklyFrequency,
+    durationMonths: input.durationMonths,
+    billingMode: recurring ? "asaas_monthly" : "machine_prepaid",
+    catalogTotal: 0,
+    catalogMonthly: 0,
+    contractedTotal: recurring ? contractedMonthly : contractedTotal,
+    contractedMonthly,
+    paymentMethod: input.paymentMethod,
+    installments,
+    installmentAmounts: recurring || !installments ? [] : splitInstallments(contractedTotal, installments),
+    startsOn: input.startsOn ?? null,
+    dueDay: input.dueDay ?? null,
+    recurring,
+  };
+}
+
 /** O catálogo oficial permanece intacto: o negociado vive só no contrato do aluno. */
 export function negotiatedValueChangesCatalog(): false {
   return false;
@@ -242,6 +309,7 @@ export type RegistrationCommercialCarrier = {
   installments?: number | null;
   requested_training_days?: number | null;
   responsible_weekly_frequency?: number | null;
+  registration_audience?: string | null;
 };
 
 export function stripPublicCommercialFields<T extends RegistrationCommercialCarrier>(
@@ -256,6 +324,7 @@ export function stripPublicCommercialFields<T extends RegistrationCommercialCarr
     installments: null,
     requested_training_days: null,
     responsible_weekly_frequency: null,
+    registration_audience: null,
   };
 }
 

@@ -5,8 +5,7 @@ As funções ainda não estão publicadas em produção e os textos de autoriza�
 
 ## Inscrição pública
 
-O aluno informa dados cadastrais, faixa, categoria e, quando menor, o responsável legal.
-Não escolhe plano, frequência contratada, duração, forma de pagamento, parcelas nem valores.
+O aluno informa dados cadastrais, faixa e, quando menor, o responsável legal. Não escolhe categoria comercial, plano, frequência, duração, pagamento nem valor.
 O cadastro permanece pendente de aprovação. Nenhum contrato ou cobrança é criado nessa etapa.
 
 A mensagem após o envio é:
@@ -18,12 +17,12 @@ A definição acontece somente por administrador, em `approve_enrollment_with_te
 
 ## Aprovação administrativa
 
-Antes de aprovar uma inscrição nova sem plano, o administrador escolhe:
+Antes de aprovar qualquer inscrição pendente, o administrador escolhe:
 
-- um plano oficial ativo, com o valor do catálogo;
-- ou um valor negociado, gravado apenas no contrato daquele aluno.
+- um plano oficial ativo, sem precisar classificar o aluno como iniciante ou veterano;
+- ou um plano personalizado, com nome, frequência, vigência, valor, pagamento, parcelas e vencimentos, gravado apenas no contrato daquele aluno.
 
-O catálogo oficial não é alterado. O valor contratado fica em `enrollment_commercial_terms` e nas colunas `students.contracted_total_amount` e `students.contracted_monthly_amount`.
+Plano familiar oficial continua restrito a cadastro familiar, e plano individual oficial não é aplicado a um grupo familiar. O catálogo oficial não é alterado. O valor contratado fica em `enrollment_commercial_terms` e nas colunas `students.contracted_total_amount` e `students.contracted_monthly_amount`.
 Inscrições antigas podem manter plano e frequência já informados, mas o administrador precisa conferir e confirmar essas condições antes da aprovação. Iniciantes, veteranos e planos familiares seguem essa confirmação. Contratos já formalizados não são reescritos.
 A recusa da autorização de imagem não impede a aprovação.
 

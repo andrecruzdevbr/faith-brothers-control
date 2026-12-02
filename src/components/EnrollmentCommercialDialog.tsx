@@ -17,12 +17,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency } from "@/lib/api";
 import {
   buildCommercialSnapshot,
+  buildCustomCommercialSnapshot,
+  CUSTOM_DURATION_OPTIONS,
   officialContractedTotal,
   PAYMENT_METHOD_LABELS,
   paymentMethodsForPlan,
   type CatalogPlanRef,
   type CommercialMode,
   type CommercialSnapshot,
+  type SupportedPaymentMethod,
 } from "@/lib/commercial-terms";
 import { consentDisplayStatus, type StoredConsent } from "@/lib/image-consent";
 import { formatAgeDisplay } from "@/lib/student-age";
@@ -54,6 +57,10 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
   const [startsOn, setStartsOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDay, setDueDay] = useState("10");
   const [notes, setNotes] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customFrequency, setCustomFrequency] = useState("3");
+  const [customDuration, setCustomDuration] = useState("6");
+  const [familyGroupId, setFamilyGroupId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [consentLabel, setConsentLabel] = useState("SEM REGISTRO DE AUTORIZAÇÃO");
@@ -72,7 +79,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     void (async () => {
       const { data: studentRow } = await supabase
         .from("students")
-        .select("academy_id, plan_id, requested_payment_method, requested_installments, contracted_total_amount")
+        .select("academy_id, plan_id, requested_payment_method, requested_installments, contracted_total_amount, pending_family_group_id")
         .eq("id", student.id)
         .maybeSingle();
       const academyId = studentRow?.academy_id;
@@ -85,6 +92,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         .order("name");
       const loaded = (data ?? []) as CatalogPlanRef[];
       setPlans(loaded);
+      setFamilyGroupId(studentRow.pending_family_group_id);
       const current = loaded.find((item) => item.id === studentRow.plan_id);
       if (current) {
         setPlanId(current.id);
@@ -127,43 +135,72 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     })();
   }, [open, student]);
 
-  const plan = plans.find((item) => item.id === planId) ?? null;
-  const methods = plan ? paymentMethodsForPlan(plan) : [];
+  const visiblePlans = plans.filter((item) => familyGroupId
+    ? item.audience === "familia"
+    : item.audience !== "familia");
+  const plan = visiblePlans.find((item) => item.id === planId) ?? null;
+  const methods = mode === "custom"
+    ? (Object.keys(PAYMENT_METHOD_LABELS) as SupportedPaymentMethod[])
+    : plan ? paymentMethodsForPlan(plan) : [];
 
   const snapshot = useMemo<CommercialSnapshot | null>(() => {
-    if (!plan || !paymentMethod) return null;
+    if (!paymentMethod) return null;
     try {
+      if (mode === "custom") {
+        return buildCustomCommercialSnapshot({
+          planName: customName,
+          weeklyFrequency: Number(customFrequency),
+          durationMonths: Number(customDuration),
+          paymentMethod,
+          installments: Number(installments || 1),
+          contractedTotal: Number(contractedTotal.replace(",", ".")),
+          startsOn,
+          dueDay: dueDay ? Number(dueDay) : null,
+        });
+      }
+      if (!plan) return null;
       return buildCommercialSnapshot({
         mode,
         plan,
         paymentMethod,
         installments: Number(installments || 1),
-        contractedTotal: mode === "custom" ? Number(contractedTotal.replace(",", ".")) : null,
         startsOn,
         dueDay: dueDay ? Number(dueDay) : null,
       });
     } catch {
       return null;
     }
-  }, [plan, paymentMethod, mode, installments, contractedTotal, startsOn, dueDay]);
+  }, [mode, plan, paymentMethod, installments, contractedTotal, startsOn, dueDay, customName, customFrequency, customDuration]);
 
   const previewError = useMemo(() => {
-    if (!plan || !paymentMethod) return null;
+    if (!paymentMethod && mode === "official" && !plan) return null;
     try {
-      buildCommercialSnapshot({
-        mode,
-        plan,
-        paymentMethod,
-        installments: Number(installments || 1),
-        contractedTotal: mode === "custom" ? Number(contractedTotal.replace(",", ".")) : null,
-        startsOn,
-        dueDay: dueDay ? Number(dueDay) : null,
-      });
+      if (mode === "custom") {
+        buildCustomCommercialSnapshot({
+          planName: customName,
+          weeklyFrequency: Number(customFrequency),
+          durationMonths: Number(customDuration),
+          paymentMethod,
+          installments: Number(installments || 1),
+          contractedTotal: Number(contractedTotal.replace(",", ".")),
+          startsOn,
+          dueDay: dueDay ? Number(dueDay) : null,
+        });
+      } else if (plan && paymentMethod) {
+        buildCommercialSnapshot({
+          mode,
+          plan,
+          paymentMethod,
+          installments: Number(installments || 1),
+          startsOn,
+          dueDay: dueDay ? Number(dueDay) : null,
+        });
+      }
       return null;
     } catch (err) {
       return err instanceof Error ? err.message : "Condições comerciais inválidas.";
     }
-  }, [plan, paymentMethod, mode, installments, contractedTotal, startsOn, dueDay]);
+  }, [mode, plan, paymentMethod, installments, contractedTotal, startsOn, dueDay, customName, customFrequency, customDuration]);
 
   const submit = async () => {
     if (!student || !snapshot) return;
@@ -184,6 +221,9 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         _starts_on: snapshot.startsOn,
         _due_day: snapshot.dueDay,
         _notes: notes.trim() || null,
+        _plan_name: snapshot.mode === "custom" ? snapshot.planName : null,
+        _weekly_frequency: snapshot.mode === "custom" ? snapshot.weeklyFrequency : null,
+        _duration_months: snapshot.mode === "custom" ? snapshot.durationMonths : null,
       });
       if (rpcError) throw new Error(rpcError.message);
       await onApproved(student.id);
@@ -211,14 +251,14 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
           <div className="space-y-2 text-sm">
             <p><strong>Aluno:</strong> {student.full_name}</p>
             <p><strong>Idade:</strong> {formatAgeDisplay(student.birth_date)}</p>
-            <p><strong>Categoria:</strong> {student.registration_audience === "veterano" ? "Veterano" : "Iniciante / novo aluno"}</p>
+            <p><strong>Categoria comercial:</strong> {student.registration_audience === "veterano" ? "Veterano (legado)" : student.registration_audience === "new_student" ? "Iniciante (legado)" : "Não informada"}</p>
             <p><strong>Faixa:</strong> {student.belt || "Branca"}</p>
             <p><strong>Responsável legal:</strong> {student.guardian_name || "Não se aplica"}</p>
             <p><strong>Plano:</strong> {snapshot.planName}</p>
             <p><strong>Frequência:</strong> {snapshot.weeklyFrequency ? `${snapshot.weeklyFrequency}x por semana` : "Conforme o plano"}</p>
             <p><strong>Vigência:</strong> {snapshot.durationMonths} {snapshot.durationMonths === 1 ? "mês" : "meses"}{snapshot.startsOn ? `, início ${snapshot.startsOn}` : ""}</p>
             <p><strong>Valor contratado:</strong> {formatCurrency(snapshot.contractedTotal)}</p>
-            {snapshot.mode === "custom" ? (
+            {snapshot.mode === "custom" && snapshot.catalogTotal > 0 ? (
               <p><strong>Referência oficial:</strong> {formatCurrency(snapshot.catalogTotal)} (inalterada no catálogo)</p>
             ) : null}
             <p><strong>Forma de pagamento:</strong> {PAYMENT_METHOD_LABELS[snapshot.paymentMethod]}</p>
@@ -241,15 +281,16 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                 Plano oficial
               </Button>
               <Button type="button" className="min-h-11" variant={mode === "custom" ? "default" : "outline"} onClick={() => setMode("custom")}>
-                Valor personalizado
+                Plano personalizado
               </Button>
             </div>
+            {mode === "official" ? (
             <div className="space-y-1">
               <Label>Plano do catálogo</Label>
               <Select value={planId} onValueChange={(value) => { setPlanId(value); setPaymentMethod(""); }}>
                 <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione um plano ativo" /></SelectTrigger>
                 <SelectContent>
-                  {plans.map((item) => (
+                  {visiblePlans.map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.name} · {item.training_days_per_week ? `${item.training_days_per_week}x` : "frequência do plano"} · {formatCurrency(Number(item.package_total_amount || item.monthly_price))}
                     </SelectItem>
@@ -257,7 +298,37 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                 </SelectContent>
               </Select>
             </div>
-            {plan ? (
+            ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="custom-name">Nome ou descrição do plano</Label>
+                <Input id="custom-name" className="min-h-11" value={customName} onChange={(event) => setCustomName(event.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Frequência semanal</Label>
+                <Select value={customFrequency} onValueChange={setCustomFrequency}>
+                  <SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 5].map((days) => (
+                      <SelectItem key={days} value={String(days)}>{days} {days === 1 ? "dia" : "dias"} por semana</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Vigência</Label>
+                <Select value={customDuration} onValueChange={setCustomDuration}>
+                  <SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {CUSTOM_DURATION_OPTIONS.map((option) => (
+                      <SelectItem key={option.months} value={String(option.months)}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            )}
+            {mode === "official" && plan ? (
               <div className="rounded-xl border border-border p-3 text-sm space-y-1">
                 <p>Categoria: {plan.category || plan.audience || plan.plan_kind || "—"}</p>
                 <p>Frequência semanal: {plan.training_days_per_week ?? "—"}</p>
@@ -269,7 +340,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>Forma de pagamento</Label>
-                <Select value={paymentMethod} onValueChange={setPaymentMethod} disabled={!plan}>
+                <Select value={paymentMethod} onValueChange={setPaymentMethod} disabled={mode === "official" && !plan}>
                   <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent>
                     {methods.map((method) => (
@@ -286,7 +357,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
               ) : null}
               {mode === "custom" ? (
                 <div className="space-y-1">
-                  <Label htmlFor="negotiated">Valor total negociado</Label>
+                  <Label htmlFor="negotiated">{paymentMethod === "boleto" ? "Valor mensal negociado" : "Valor total negociado"}</Label>
                   <Input id="negotiated" inputMode="decimal" className="min-h-11" value={contractedTotal} onChange={(event) => setContractedTotal(event.target.value)} />
                 </div>
               ) : null}

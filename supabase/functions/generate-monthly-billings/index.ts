@@ -447,7 +447,7 @@ Deno.serve(async (req) => {
       `)
       .eq("status", "ativo")
       .eq("requested_payment_method", "boleto")
-      .not("plan_id", "is", null);
+      .or("plan_id.not.is.null,contracted_monthly_amount.gt.0");
 
     if (academyIdFilter) studentsQuery = studentsQuery.eq("academy_id", academyIdFilter);
     if (studentIdFilter) studentsQuery = studentsQuery.eq("id", studentIdFilter);
@@ -475,7 +475,18 @@ Deno.serve(async (req) => {
     }
 
     for (const student of (students ?? []) as unknown as StudentRow[]) {
-      const plan = unwrapRelation(student.plans);
+      const linkedPlan = unwrapRelation(student.plans);
+      const contractedMonthly = Number(student.contracted_monthly_amount);
+      const plan = linkedPlan ?? (
+        Number.isFinite(contractedMonthly) && contractedMonthly > 0
+          ? {
+            id: student.plan_id,
+            name: "Plano personalizado",
+            billing_mode: "asaas_monthly",
+            monthly_price: contractedMonthly,
+          }
+          : null
+      );
       const academy = unwrapRelation(student.academies);
       const settings = getBillingSettings(academy?.academy_billing_settings);
       const skipStatus = getMissingBillingSkipStatus(!!plan, !!settings);

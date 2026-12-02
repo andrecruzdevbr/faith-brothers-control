@@ -184,7 +184,10 @@ CREATE OR REPLACE FUNCTION public.approve_enrollment_with_terms(
   _contracted_total NUMERIC,
   _starts_on DATE,
   _due_day INTEGER,
-  _notes TEXT
+  _notes TEXT,
+  _plan_name TEXT DEFAULT NULL,
+  _weekly_frequency INTEGER DEFAULT NULL,
+  _duration_months INTEGER DEFAULT NULL
 ) RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -213,6 +216,85 @@ BEGIN
   END IF;
   IF _student.status IS DISTINCT FROM 'pendente_aprovacao'::public.student_status THEN
     RAISE EXCEPTION 'Aluno não está pendente de aprovação' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF _mode = 'custom' AND _plan_id IS NULL THEN
+    IF _payment_method NOT IN ('pix', 'boleto', 'cartao_credito', 'cartao_debito', 'dinheiro') THEN
+      RAISE EXCEPTION 'Forma de pagamento não suportada.' USING ERRCODE = 'P0001';
+    END IF;
+    IF NULLIF(btrim(COALESCE(_plan_name, '')), '') IS NULL OR length(btrim(_plan_name)) < 3 THEN
+      RAISE EXCEPTION 'Informe o nome ou a descrição do plano personalizado.' USING ERRCODE = 'P0001';
+    END IF;
+    IF _weekly_frequency IS NULL OR _weekly_frequency NOT IN (1, 2, 3, 5) THEN
+      RAISE EXCEPTION 'Frequência semanal inválida.' USING ERRCODE = 'P0001';
+    END IF;
+    IF _duration_months IS NULL OR _duration_months NOT IN (1, 3, 6, 12) THEN
+      RAISE EXCEPTION 'Vigência inválida.' USING ERRCODE = 'P0001';
+    END IF;
+    IF _contracted_total IS NULL OR _contracted_total <= 0 THEN
+      RAISE EXCEPTION 'Informe o valor negociado.' USING ERRCODE = 'P0001';
+    END IF;
+    _contracted := ROUND(_contracted_total, 2);
+    _duration := _duration_months;
+    IF _payment_method = 'boleto' THEN
+      _installments_final := NULL;
+      _review := 'nao_aplicavel';
+      _monthly := _contracted;
+    ELSE
+      _review := 'aguardando_conferencia';
+      _installments_final := CASE
+        WHEN _payment_method = 'cartao_credito' THEN COALESCE(_installments, 1)
+        ELSE 1
+      END;
+      IF _installments_final < 1 OR _installments_final > 12 THEN
+        RAISE EXCEPTION 'Quantidade de parcelas inválida.' USING ERRCODE = 'P0001';
+      END IF;
+      _monthly := ROUND(_contracted / _duration, 2);
+    END IF;
+    INSERT INTO public.enrollment_commercial_terms (
+      academy_id, student_id, family_group_id, mode, plan_id, plan_name_snapshot,
+      audience_snapshot, category_snapshot, weekly_frequency, duration_months, billing_mode_snapshot,
+      catalog_total_snapshot, catalog_monthly_snapshot, contracted_total, contracted_monthly,
+      payment_method, installments, starts_on, due_day, notes, defined_by, status
+    ) VALUES (
+      _student.academy_id, _student.id, _student.pending_family_group_id, 'custom', NULL,
+      left(btrim(_plan_name), 120), NULL, 'personalizado', _weekly_frequency, _duration,
+      CASE WHEN _payment_method = 'boleto' THEN 'asaas_monthly' ELSE 'machine_prepaid' END,
+      0, 0, _contracted, _monthly, _payment_method, _installments_final, _starts_on, _due_day,
+      NULLIF(left(btrim(COALESCE(_notes, '')), 500), ''), auth.uid(), 'applied'
+    );
+    UPDATE public.students
+    SET
+      plan_id = NULL,
+      requested_payment_method = _payment_method,
+      requested_installments = _installments_final,
+      requested_training_days = _weekly_frequency,
+      payment_review_status = _review,
+      contracted_total_amount = _contracted,
+      contracted_monthly_amount = _monthly,
+      commercial_defined_by = auth.uid(),
+      commercial_defined_at = now(),
+      updated_at = now()
+    WHERE id = _student.id;
+    IF _student.pending_family_group_id IS NOT NULL THEN
+      UPDATE public.students
+      SET
+        plan_id = NULL,
+        requested_payment_method = _payment_method,
+        requested_installments = _installments_final,
+        requested_training_days = _weekly_frequency,
+        payment_review_status = _review,
+        contracted_total_amount = _contracted,
+        contracted_monthly_amount = _monthly,
+        commercial_defined_by = auth.uid(),
+        commercial_defined_at = now(),
+        updated_at = now()
+      WHERE pending_family_group_id = _student.pending_family_group_id
+        AND status = 'pendente_aprovacao'::public.student_status
+        AND id <> _student.id;
+    END IF;
+    PERFORM public.approve_student(_student.id, TRUE);
+    RETURN;
   END IF;
 
   SELECT * INTO _plan FROM public.plans
@@ -318,7 +400,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.approve_enrollment_with_terms(UUID, TEXT, UUID, TEXT, INTEGER, NUMERIC, DATE, INTEGER, TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.approve_enrollment_with_terms(UUID, TEXT, UUID, TEXT, INTEGER, NUMERIC, DATE, INTEGER, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.approve_enrollment_with_terms(UUID, TEXT, UUID, TEXT, INTEGER, NUMERIC, DATE, INTEGER, TEXT, TEXT, INTEGER, INTEGER) TO authenticated;
 
 
 CREATE OR REPLACE FUNCTION public.complete_student_registration_atomic(_user_id uuid, _academy_id uuid, _full_name text, _whatsapp text, _belt text DEFAULT 'Branca'::text, _tax_id text DEFAULT NULL::text, _plan_id uuid DEFAULT NULL::uuid, _birth_date date DEFAULT NULL::date, _guardian_name text DEFAULT NULL::text, _payment_method text DEFAULT NULL::text, _installments integer DEFAULT NULL::integer, _contract_type text DEFAULT 'individual'::text, _family_mode text DEFAULT NULL::text, _family_name text DEFAULT NULL::text, _family_invite_code text DEFAULT NULL::text, _family_relationship text DEFAULT 'integrante'::text, _estimated_member_count integer DEFAULT NULL::integer, _financial_responsible_name text DEFAULT NULL::text, _financial_responsible_phone text DEFAULT NULL::text, _financial_responsible_email text DEFAULT NULL::text, _registration_audience text DEFAULT NULL::text, _requested_training_days integer DEFAULT NULL::integer,
@@ -395,11 +477,6 @@ BEGIN
 
   IF _audience IS NOT NULL AND _audience NOT IN ('new_student', 'veterano') THEN
     RAISE EXCEPTION 'Público de cadastro inválido.' USING ERRCODE = 'P0001';
-  END IF;
-
-  -- Default individual without explicit audience → new_student when plan is monthly
-  IF _audience IS NULL AND _contract_type_final = 'individual' THEN
-    _audience := 'new_student';
   END IF;
 
   IF _audience = 'veterano' THEN

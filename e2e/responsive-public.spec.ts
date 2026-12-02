@@ -19,6 +19,7 @@ for (const width of widths) {
     await expect(page.getByRole("heading", { name: /Cadastro de Aluno/i })).toBeVisible();
     await expect(page.locator("#image-consent-heading")).toBeVisible();
     await expect(page.getByText("Selecione o plano desejado")).toHaveCount(0);
+    await expect(page.getByText("Já sou aluno / Veterano")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Finalizar cadastro/i })).toBeVisible();
     expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
 

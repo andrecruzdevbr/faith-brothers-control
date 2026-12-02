@@ -18,7 +18,6 @@ import { isValidBrazilianWhatsapp, normalizeWhatsapp } from "@/lib/whatsapp-auth
 import { isValidTaxId, normalizeTaxId } from "@/lib/tax-id";
 import { isPublicFamilySignupEnabled } from "@/lib/family-catalog-flags";
 import { isMinor, validateStudentBirthFields } from "@/lib/student-age";
-import type { RegistrationAudience } from "@/lib/registration-flows";
 import { FamilyRegistrationWizard } from "@/components/family/FamilyRegistrationWizard";
 import {
   ImageConsentFields,
@@ -57,7 +56,6 @@ const signupSchema = z
     password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres").max(100),
     confirmPassword: z.string().min(8).max(100),
     contractType: z.enum(["individual", "familiar"]),
-    registrationAudience: z.enum(["new_student", "veterano"]).optional(),
     familyMode: z.enum(["create", "join"]).optional(),
     familyName: z.string().trim().max(120).optional().or(z.literal("")),
     familyInviteCode: z.string().trim().max(20).optional().or(z.literal("")),
@@ -76,13 +74,6 @@ const signupSchema = z
       } else {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: birthError, path: ["birthDate"] });
       }
-    }
-    if (data.contractType === "individual" && !data.registrationAudience) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Selecione se você é novo aluno ou veterano",
-        path: ["registrationAudience"],
-      });
     }
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -122,7 +113,6 @@ const Cadastro = () => {
       password: "",
       confirmPassword: "",
       contractType: "individual",
-      registrationAudience: undefined,
       familyMode: "create",
       familyName: "",
       familyInviteCode: "",
@@ -135,7 +125,6 @@ const Cadastro = () => {
   const selectedAcademyId = form.watch("academyId");
   const birthDateWatch = form.watch("birthDate");
   const contractType = form.watch("contractType");
-  const registrationAudience = form.watch("registrationAudience") as RegistrationAudience | undefined;
   const showGuardianRequired = !!birthDateWatch && isMinor(birthDateWatch);
 
   /** Public family signup needs both commercial flags (family + prepaid catalog). */
@@ -185,11 +174,6 @@ const Cadastro = () => {
       form.setError("billingTaxId", { message: "CPF (11 dígitos) ou CNPJ (14 dígitos) inválido" });
       return;
     }
-    const audience = values.registrationAudience;
-    if (!audience) {
-      form.setError("registrationAudience", { message: "Selecione o tipo de aluno" });
-      return;
-    }
     const consentIssue = validateConsentSubmission({
       birthDate: values.birthDate,
       readConfirmed: consent.readConfirmed,
@@ -224,7 +208,7 @@ const Cadastro = () => {
           guardian_name: values.guardianName?.trim() || null,
           payment_method: null,
           installments: null,
-          registration_audience: audience,
+          registration_audience: null,
           requested_training_days: null,
           contract_type: "individual",
           image_consent: {
@@ -260,7 +244,7 @@ const Cadastro = () => {
     }
   };
 
-  const submitDisabled = submitting || loadingAcademies || !registrationAudience;
+  const submitDisabled = submitting || loadingAcademies;
 
   return (
     <div className="min-h-dvh bg-background flex items-center justify-center px-4 py-6 sm:py-10">
@@ -310,35 +294,6 @@ const Cadastro = () => {
           ) : (
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="registrationAudience"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Você já treina na Faith Brothers?</FormLabel>
-                    <div className="grid grid-cols-1 gap-2">
-                      <Button
-                        type="button"
-                        className="h-auto min-h-11 whitespace-normal px-3 py-3 text-sm"
-                        variant={field.value === "new_student" ? "default" : "outline"}
-                        onClick={() => field.onChange("new_student")}
-                      >
-                        Ainda não sou aluno / Quero iniciar
-                      </Button>
-                      <Button
-                        type="button"
-                        className="h-auto min-h-11 whitespace-normal px-3 py-3 text-sm"
-                        variant={field.value === "veterano" ? "default" : "outline"}
-                        onClick={() => field.onChange("veterano")}
-                      >
-                        Já sou aluno / Veterano
-                      </Button>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
               <FormField
                 control={form.control}
                 name="fullName"
