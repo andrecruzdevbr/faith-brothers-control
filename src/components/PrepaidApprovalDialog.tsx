@@ -19,6 +19,7 @@ import {
   type PrepaidPaymentMethod,
 } from "@/lib/prepaid-contracts";
 import { useToast } from "@/hooks/use-toast";
+import { isCustomContractWithoutCatalogPlan, type AppliedCommercialTerm } from "@/lib/commercial-terms";
 import type { Tables } from "@/integrations/supabase/types";
 
 export type PrepaidApprovalStudent = {
@@ -89,11 +90,15 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
   const [installments, setInstallments] = useState(String(student.requested_installments || 1));
   const [totalAmount, setTotalAmount] = useState("");
   const [negotiatedTotal, setNegotiatedTotal] = useState<number | null>(null);
+  const [appliedTerm, setAppliedTerm] = useState<AppliedCommercialTerm | null>(null);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
   const plan = student.plans;
+  const customContract = isCustomContractWithoutCatalogPlan(appliedTerm);
   const isFamily = Boolean(student.pending_family_group_id);
-  const duration = Number(plan?.duration_months ?? 0);
+  const duration = customContract
+    ? Number(appliedTerm?.duration_months ?? 0)
+    : Number(plan?.duration_months ?? 0);
   const catalogTotal = planDisplayTotal({
     billing_mode: plan?.billing_mode,
     package_total_amount: plan?.package_total_amount,
@@ -114,9 +119,46 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
         .select("contracted_total_amount")
         .eq("id", student.id)
         .maybeSingle();
+      const terms = supabase as unknown as {
+        from: (table: string) => {
+          select: (columns: string) => {
+            eq: (column: string, value: string) => {
+              eq: (column: string, value: string) => {
+                order: (column: string, options: { ascending: boolean }) => {
+                  limit: (count: number) => {
+                    maybeSingle: () => Promise<{ data: AppliedCommercialTerm | null }>;
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+      const { data: termRow } = await terms
+        .from("enrollment_commercial_terms")
+        .select("mode, plan_id, plan_name_snapshot, weekly_frequency, duration_months, billing_mode_snapshot, contracted_total, contracted_monthly, payment_method, installments, starts_on")
+        .eq("student_id", student.id)
+        .eq("status", "applied")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
       if (!cancelled) {
         const stored = Number(contractedRow?.contracted_total_amount);
-        setNegotiatedTotal(Number.isFinite(stored) && stored > 0 ? stored : null);
+        const term = (termRow ?? null) as AppliedCommercialTerm | null;
+        setAppliedTerm(term);
+        const termTotal = Number(term?.contracted_total);
+        setNegotiatedTotal(
+          Number.isFinite(termTotal) && termTotal > 0
+            ? termTotal
+            : Number.isFinite(stored) && stored > 0
+              ? stored
+              : null,
+        );
+        if (isCustomContractWithoutCatalogPlan(term) && term?.payment_method) {
+          setPaymentMethod(term.payment_method as PrepaidPaymentMethod);
+          setInstallments(String(term.installments || 1));
+          if (term.starts_on) setStartsOn(term.starts_on);
+        }
       }
       if (!student.pending_family_group_id) {
         if (!cancelled) {
@@ -175,8 +217,8 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
     const resolved = resolveInstallments({
       paymentMethod,
       requestedInstallments: Number(installments || 1),
-      allowsInstallments: !!plan?.allows_installments,
-      maxInstallments: plan?.max_installments ?? 1,
+      allowsInstallments: customContract ? true : !!plan?.allows_installments,
+      maxInstallments: customContract ? Math.max(1, Number(appliedTerm?.installments ?? 1)) : plan?.max_installments ?? 1,
     });
     return {
       installments: resolved.installments,
@@ -184,15 +226,19 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
       parcel: estimatedInstallmentAmount(total, resolved.installments),
       total,
     };
-  }, [paymentMethod, installments, totalAmount, defaultTotal, plan]);
+  }, [paymentMethod, installments, totalAmount, defaultTotal, plan, customContract, appliedTerm?.installments]);
 
   const confirmPayment = async () => {
-    if (!student.plan_id) {
+    if (!customContract && !student.plan_id) {
       toast({ title: "Aluno sem plano", variant: "destructive" });
       return;
     }
-    if (!isMachineBillingMode(plan?.billing_mode)) {
+    if (!customContract && !isMachineBillingMode(plan?.billing_mode)) {
       toast({ title: "Plano não é de pagamento antecipado", variant: "destructive" });
+      return;
+    }
+    if (customContract && appliedTerm?.payment_method && paymentMethod !== appliedTerm.payment_method) {
+      toast({ title: "A forma de pagamento deve ser a do contrato", variant: "destructive" });
       return;
     }
     if (installmentPreview.error) {
@@ -214,7 +260,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
         }
         const { error } = await supabase.rpc("confirm_family_prepaid_payment", {
           _family_group_id: family.id,
-          _plan_id: student.plan_id,
+          _plan_id: customContract ? null : student.plan_id,
           _starts_on: startsOn,
           _payment_method: paymentMethod,
           _installments: installmentPreview.installments,
@@ -249,7 +295,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
       } else {
         const { data: contractId, error } = await supabase.rpc("confirm_individual_prepaid_payment", {
           _student_id: student.id,
-          _plan_id: student.plan_id,
+          _plan_id: customContract ? null : student.plan_id,
           _starts_on: startsOn,
           _payment_method: paymentMethod,
           _installments: installmentPreview.installments,
@@ -301,11 +347,12 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
           <span className="text-muted-foreground">Aluno:</span> {student.full_name}
         </p>
         <p>
-          <span className="text-muted-foreground">Plano:</span> {plan?.name ?? "—"}
+          <span className="text-muted-foreground">Plano:</span>{" "}
+          {customContract ? appliedTerm?.plan_name_snapshot ?? "Plano personalizado" : plan?.name ?? "—"}
         </p>
         <p>
           <span className="text-muted-foreground">Frequência:</span>{" "}
-          {plan?.training_days_per_week ?? "—"} dias/semana
+          {customContract ? appliedTerm?.weekly_frequency ?? "—" : plan?.training_days_per_week ?? "—"} dias/semana
         </p>
         <p className="text-xs text-muted-foreground">
           Regra V1: o mês da data de início conta inteiro, mesmo começando no meio do mês.
@@ -383,6 +430,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
           <Select
             value={paymentMethod}
             onValueChange={(v) => setPaymentMethod(v as PrepaidPaymentMethod)}
+            disabled={customContract}
           >
             <SelectTrigger>
               <SelectValue />
@@ -402,6 +450,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
             id="totalAmount"
             inputMode="decimal"
             value={totalAmount}
+            disabled={customContract}
             onChange={(e) => setTotalAmount(e.target.value.replace(/[^\d.,]/g, "").replace(",", "."))}
           />
         </div>
@@ -416,7 +465,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Array.from({ length: plan?.max_installments ?? 1 }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: customContract ? Math.max(1, Number(appliedTerm?.installments ?? 1)) : plan?.max_installments ?? 1 }, (_, i) => i + 1).map((n) => (
                 <SelectItem key={n} value={String(n)}>
                   {n}x
                 </SelectItem>

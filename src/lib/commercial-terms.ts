@@ -351,6 +351,27 @@ export function needsAdminCommercialDefinition(student: PendingCommercialStudent
   return true;
 }
 
+export type AppliedCommercialTerm = {
+  mode?: string | null;
+  plan_id?: string | null;
+  plan_name_snapshot?: string | null;
+  weekly_frequency?: number | null;
+  duration_months?: number | null;
+  billing_mode_snapshot?: string | null;
+  contracted_total?: number | null;
+  contracted_monthly?: number | null;
+  payment_method?: string | null;
+  installments?: number | null;
+  starts_on?: string | null;
+};
+
+/** A negotiated contract is valid without a catalog plan. */
+export function isCustomContractWithoutCatalogPlan(term: AppliedCommercialTerm | null | undefined): boolean {
+  const total = Number(term?.contracted_total);
+  return term?.mode === "custom" && !term.plan_id && Number.isFinite(total) && total > 0
+    && term.billing_mode_snapshot === "machine_prepaid";
+}
+
 export function billingAmountFromContract(input: {
   contractedMonthly: number | null | undefined;
   catalogMonthly: number;

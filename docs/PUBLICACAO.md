@@ -32,6 +32,7 @@ Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
    - `20261202180100_apply_admin_commercial_approval.sql`
    - `20261202180200_family_negotiated_total.sql`
    - `20261202180300_restrict_image_consent_status.sql`
+   - `20261202180400_confirm_custom_contract_without_plan.sql`
 2. Não reexecutar o histórico anterior com `supabase db push` cego. O arquivo `20260729210000_clear_debora_old_asaas_customer_id.sql` foi ajustado depois de já ter rodado em produção e em homologação: em banco vazio ele apenas registra aviso. Se a comparação de checksum apontar esse arquivo, registrar o novo checksum com `migration repair` sem reexecutá-lo.
 3. Publicar `register-student`, `generate-monthly-billings` e `image-consent` no mesmo projeto em que as migrações foram aplicadas. Não republicar `send-whatsapp` nem `process-whatsapp-queue`.
 4. Publicar o frontend somente quando as variáveis públicas apontarem para esse projeto.

@@ -3,6 +3,7 @@ import {
   billingAmountFromContract,
   buildCommercialSnapshot,
   buildCustomCommercialSnapshot,
+  isCustomContractWithoutCatalogPlan,
   needsAdminCommercialDefinition,
   negotiatedValueChangesCatalog,
   officialContractedTotal,
@@ -78,6 +79,28 @@ describe("commercial terms", () => {
     expect(snapshot.catalogTotal).toBe(1155);
     expect(snapshot.installmentAmounts).toEqual([200, 200, 200, 200, 200]);
     expect(snapshot.planId).toBe(officialPlan.id);
+  });
+
+  it("accepts a negotiated contract that has no catalog plan", () => {
+    expect(isCustomContractWithoutCatalogPlan({
+      mode: "custom",
+      plan_id: null,
+      billing_mode_snapshot: "machine_prepaid",
+      contracted_total: 900,
+      payment_method: "cartao_credito",
+    })).toBe(true);
+    expect(isCustomContractWithoutCatalogPlan({
+      mode: "official",
+      plan_id: "plan-1",
+      billing_mode_snapshot: "machine_prepaid",
+      contracted_total: 180,
+    })).toBe(false);
+    expect(isCustomContractWithoutCatalogPlan({
+      mode: "custom",
+      plan_id: null,
+      billing_mode_snapshot: "asaas_monthly",
+      contracted_total: 150,
+    })).toBe(false);
   });
 
   it("blocks incomplete approval and strips public commercial fields", () => {

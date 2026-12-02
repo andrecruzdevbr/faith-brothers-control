@@ -1565,7 +1565,7 @@ export type Database = {
           _member_student_ids: string[]
           _notes?: string
           _payment_method: string
-          _plan_id: string
+          _plan_id: string | null
           _starts_on: string
           _total_amount?: number
         }
@@ -1578,7 +1578,7 @@ export type Database = {
           _machine_reference?: string
           _notes?: string
           _payment_method: string
-          _plan_id: string
+          _plan_id: string | null
           _starts_on: string
           _student_id: string
           _total_amount?: number
