@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildConsentPdf } from "@/lib/consent-pdf";
 import {
@@ -113,5 +115,16 @@ describe("image consent", () => {
     expect(text.startsWith("%PDF-1.4")).toBe(true);
     expect(text).toContain("Ana Souza");
     expect(text).toContain(hash);
+  });
+
+  it("keeps the consent status function limited to the student, staff, or service role", () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), "supabase/migrations/20261202180300_restrict_image_consent_status.sql"),
+      "utf8",
+    );
+    expect(sql).toContain("Acesso negado");
+    expect(sql).toContain("is_admin_of_academy");
+    expect(sql).toContain("service_role");
+    expect(sql).toContain("profile_user_id");
   });
 });

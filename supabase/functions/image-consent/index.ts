@@ -35,6 +35,10 @@ Deno.serve(async (req) => {
     }
     return new Response(JSON.stringify({ success: true, consent_id: data }), { headers });
   } catch (error) {
-    return new Response(JSON.stringify({ error: sanitizeLogError(error) }), { status: 500, headers });
+    console.error(sanitizeLogError(error));
+    return new Response(JSON.stringify({ error: "Não foi possível registrar a manifestação." }), {
+      status: 500,
+      headers,
+    });
   }
 });

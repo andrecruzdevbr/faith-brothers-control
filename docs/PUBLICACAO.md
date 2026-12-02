@@ -17,17 +17,27 @@ Homologação, quando autenticada, é somente `apbksfaztfkxshxffpik`.
 3. Restaurar o backup em um projeto vazio de teste, ou conferir a listagem das tabelas, antes de migrar produção.
 4. Não seguir se o backup não puder ser aberto.
 
-## Ordem, somente depois da homologação aprovada
+## Ordem, somente depois da autorização de publicação
 
-1. Aplicar, nesta ordem, as migrações ainda não presentes no histórico:
+Homologação `apbksfaztfkxshxffpik` já recebeu, nesta ordem:
+
+- `20261202180000_admin_enrollment_image_consent.sql`
+- `20261202180100_apply_admin_commercial_approval.sql`
+- `20261202180200_family_negotiated_total.sql`
+
+Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
+
+1. No projeto de produção, aplicar somente as migrações que ainda não constam de `supabase_migrations.schema_migrations`, nesta ordem:
    - `20261202180000_admin_enrollment_image_consent.sql`
    - `20261202180100_apply_admin_commercial_approval.sql`
    - `20261202180200_family_negotiated_total.sql`
-2. Publicar as funções `register-student`, `generate-monthly-billings` e `image-consent` no mesmo projeto em que a migração foi aplicada.
-3. Publicar o frontend somente quando as variáveis públicas apontarem para esse projeto.
-4. Smoke test com usuário fictício: login, cadastro pendente, aprovação e consulta financeira.
+   - `20261202180300_restrict_image_consent_status.sql`
+2. Não reexecutar o histórico anterior com `supabase db push` cego. O arquivo `20260729210000_clear_debora_old_asaas_customer_id.sql` foi ajustado depois de já ter rodado em produção e em homologação: em banco vazio ele apenas registra aviso. Se a comparação de checksum apontar esse arquivo, registrar o novo checksum com `migration repair` sem reexecutá-lo.
+3. Publicar `register-student`, `generate-monthly-billings` e `image-consent` no mesmo projeto em que as migrações foram aplicadas. Não republicar `send-whatsapp` nem `process-whatsapp-queue`.
+4. Publicar o frontend somente quando as variáveis públicas apontarem para esse projeto.
+5. Smoke test com usuário fictício: login, cadastro pendente, aprovação comercial e consulta financeira. Não marcar pagamento como confirmado e não gerar cobrança real nesse teste.
 
-As três migrações deste PR ainda não foram aplicadas em nenhum banco por esta entrega. Como não há histórico aplicado, não foi criada migração complementar.
+`20261202180300` restringe `image_consent_display_status`. O corpo da função já foi aplicado no editor SQL de homologação e retornou sucesso. A versão ainda não está em `schema_migrations`, então a publicação oficial deve executar o arquivo. Reexecutar só substitui a função. Produção não recebeu essa alteração.
 
 ## Interromper se
 
