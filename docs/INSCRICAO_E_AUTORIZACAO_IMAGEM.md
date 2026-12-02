@@ -42,5 +42,5 @@ O identificador de integridade é o SHA-256 do texto da versão apresentada.
 ## Pendências antes da publicação
 
 - Revisão jurídica da minuta, da identificação da academia, das finalidades, dos canais, da revogação, da retenção e da publicidade paga.
-- Aplicar as migrações somente em banco isolado e, depois, com autorização, em produção.
-- Não enviar links ou mensagens reais durante a homologação.
+- O ambiente de homologação conhecido é o projeto Supabase `apbksfaztfkxshxffpik`, separado da produção `wojqjxtaqjasnfhbotxi`. Nesta máquina não há CLI autenticada do Supabase nem da Vercel, então as migrações não foram aplicadas e o isolamento do preview não foi conferido.
+- Não aplicar as migrações em produção. Não enviar links ou mensagens reais durante a homologação.
