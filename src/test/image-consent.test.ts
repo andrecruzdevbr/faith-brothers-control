@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { buildConsentPdf } from "@/lib/consent-pdf";
+import {
+  ADULT_IMAGE_CONSENT_BODY,
+  consentBlocksEnrollment,
+  consentDisplayStatus,
+  consentSummary,
+  imageConsentTerm,
+  sha256Hex,
+  validateConsentSubmission,
+} from "@/lib/image-consent";
+
+const baseConsent = {
+  id: "consent-1",
+  decision: "autorizado" as const,
+  actorRole: "aluno" as const,
+  verificationStatus: "autenticado" as const,
+  createdAt: "2026-12-02T12:00:00.000Z",
+};
+
+describe("image consent", () => {
+  it("requires reading and a decision, while refusal does not block enrollment", () => {
+    expect(validateConsentSubmission({
+      birthDate: "2000-01-01",
+      readConfirmed: false,
+      decision: "autorizado",
+      termVersion: "2026-12-02-minuta-1",
+      actorRole: "aluno",
+    })).toMatch(/leu/i);
+    expect(validateConsentSubmission({
+      birthDate: "2000-01-01",
+      readConfirmed: true,
+      decision: "",
+      termVersion: "2026-12-02-minuta-1",
+      actorRole: "aluno",
+    })).toMatch(/autoriza/i);
+    expect(validateConsentSubmission({
+      birthDate: "2000-01-01",
+      readConfirmed: true,
+      decision: "nao_autorizado",
+      termVersion: "2026-12-02-minuta-1",
+      actorRole: "aluno",
+    })).toBeNull();
+    expect(consentBlocksEnrollment("nao_autorizado")).toBe(false);
+  });
+
+  it("blocks a minor from replacing the guardian decision", () => {
+    expect(validateConsentSubmission({
+      birthDate: "2015-05-01",
+      readConfirmed: true,
+      decision: "autorizado",
+      termVersion: "2026-12-02-minuta-1",
+      actorRole: "aluno",
+      today: "2026-12-02",
+    })).toMatch(/responsável/i);
+    expect(validateConsentSubmission({
+      birthDate: "2015-05-01",
+      readConfirmed: true,
+      decision: "nao_autorizado",
+      termVersion: "2026-12-02-minuta-1",
+      actorRole: "responsavel",
+      actorName: "Maria Souza",
+      relationship: "mãe",
+      legalAuthorityConfirmed: true,
+      today: "2026-12-02",
+    })).toBeNull();
+    expect(imageConsentTerm("2015-05-01", "2026-12-02").type).toBe("menor");
+  });
+
+  it("does not convert a guardian decision into an adult authorization", () => {
+    const status = consentDisplayStatus({
+      latest: { ...baseConsent, actorRole: "responsavel", verificationStatus: "validado_admin" },
+      birthDate: "2008-01-01",
+      today: "2026-12-02",
+    });
+    expect(status.status).toBe("PENDENTE DE VALIDAÇÃO");
+  });
+
+  it("keeps history states distinct and does not presume consent", () => {
+    expect(consentDisplayStatus({ latest: null }).status).toBe("SEM REGISTRO DE AUTORIZAÇÃO");
+    expect(consentDisplayStatus({
+      latest: { ...baseConsent, revokedAt: "2026-12-03T00:00:00.000Z" },
+      birthDate: "2000-01-01",
+    }).status).toBe("REVOGADO");
+    expect(consentDisplayStatus({
+      latest: { ...baseConsent, verificationStatus: "pendente_validacao" },
+      birthDate: "2000-01-01",
+    }).status).toBe("PENDENTE DE VALIDAÇÃO");
+    const summary = consentSummary([
+      { birthDate: "2000-01-01", latest: baseConsent },
+      { birthDate: "2014-01-01", latest: null },
+    ]);
+    expect(summary.autorizado).toBe(1);
+    expect(summary.menoresSemAutorizacaoComprovada).toBe(1);
+  });
+
+  it("builds a pdf receipt from the stored decision, including a refusal", async () => {
+    const hash = await sha256Hex(ADULT_IMAGE_CONSENT_BODY);
+    expect(hash).toHaveLength(64);
+    const bytes = buildConsentPdf({
+      consentId: "consent-1",
+      studentName: "Ana Souza",
+      decisionLabel: "NÃO AUTORIZO",
+      displayStatus: "NÃO AUTORIZADO",
+      termTitle: "TERMO",
+      termBody: ADULT_IMAGE_CONSENT_BODY,
+      termVersion: "2026-12-02-minuta-1",
+      recordedAt: "2026-12-02T12:00:00.000Z",
+      verificationLabel: "Pendente de validação",
+      integrityId: hash,
+    });
+    const text = new TextDecoder().decode(bytes);
+    expect(text.startsWith("%PDF-1.4")).toBe(true);
+    expect(text).toContain("Ana Souza");
+    expect(text).toContain(hash);
+  });
+});

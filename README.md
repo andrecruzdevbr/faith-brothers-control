@@ -4,6 +4,8 @@ Sistema de gestão da academia **Faith Brothers BJJ**: alunos, presenças QR, gr
 
 **Stack:** React 18 + Vite + TypeScript + Tailwind/shadcn-ui + TanStack Query + Supabase (PostgreSQL + RLS + Edge Functions Deno).
 
+A evolução de inscrição sem escolha comercial, definição administrativa de preço e autorização de imagem está descrita em `docs/INSCRICAO_E_AUTORIZACAO_IMAGEM.md`. Ela permanece em homologação e não faz parte da versão publicada.
+
 ---
 
 ## Funcionalidades

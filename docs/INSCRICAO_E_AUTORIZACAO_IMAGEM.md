@@ -1,0 +1,46 @@
+# Inscrição, condições comerciais e autorização de imagem
+
+Este documento descreve a evolução em homologação na branch `feat/admin-enrollment-image-consent`.
+As funções ainda não estão publicadas em produção e os textos de autorização são minutas.
+
+## Inscrição pública
+
+O aluno informa dados cadastrais, faixa, categoria e, quando menor, o responsável legal.
+Não escolhe plano, frequência contratada, duração, forma de pagamento, parcelas nem valores.
+O cadastro permanece pendente de aprovação. Nenhum contrato ou cobrança é criado nessa etapa.
+
+A mensagem após o envio é:
+
+“Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.”
+
+Campos comerciais enviados por uma requisição pública são descartados na função `register-student`.
+A definição acontece somente por administrador, em `approve_enrollment_with_terms`.
+
+## Aprovação administrativa
+
+Antes de aprovar uma inscrição nova sem plano, o administrador escolhe:
+
+- um plano oficial ativo, com o valor do catálogo;
+- ou um valor negociado, gravado apenas no contrato daquele aluno.
+
+O catálogo oficial não é alterado. O valor contratado fica em `enrollment_commercial_terms` e nas colunas `students.contracted_total_amount` e `students.contracted_monthly_amount`.
+Inscrições antigas que já possuem plano, ou veteranos que já informaram a frequência, continuam no fluxo anterior.
+A recusa da autorização de imagem não impede a aprovação.
+
+## Autorização de imagem
+
+A leitura do termo e o registro da decisão são obrigatórios. A autorização em si é facultativa.
+Menor de 18 anos não registra a própria decisão: o responsável legal manifesta e a situação fica pendente de validação até haver conferência de identidade.
+Aluno que completa 18 anos não herda automaticamente a autorização do responsável.
+
+Estados: AUTORIZADO, NÃO AUTORIZADO, REVOGADO, PENDENTE DE VALIDAÇÃO e SEM REGISTRO DE AUTORIZAÇÃO.
+Alunos antigos permanecem sem registro. Não há consentimento presumido e a ausência não desativa matrícula, plano ou pagamento.
+
+O histórico é somente inserção. O comprovante PDF reproduz o texto e a decisão armazenados e não é assinatura digital certificada.
+O identificador de integridade é o SHA-256 do texto da versão apresentada.
+
+## Pendências antes da publicação
+
+- Revisão jurídica da minuta, da identificação da academia, das finalidades, dos canais, da revogação, da retenção e da publicidade paga.
+- Aplicar as migrações somente em banco isolado e, depois, com autorização, em produção.
+- Não enviar links ou mensagens reais durante a homologação.
