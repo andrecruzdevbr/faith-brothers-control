@@ -88,16 +88,18 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
   );
   const [installments, setInstallments] = useState(String(student.requested_installments || 1));
   const [totalAmount, setTotalAmount] = useState("");
+  const [negotiatedTotal, setNegotiatedTotal] = useState<number | null>(null);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
   const plan = student.plans;
   const isFamily = Boolean(student.pending_family_group_id);
   const duration = Number(plan?.duration_months ?? 0);
-  const defaultTotal = planDisplayTotal({
+  const catalogTotal = planDisplayTotal({
     billing_mode: plan?.billing_mode,
     package_total_amount: plan?.package_total_amount,
     monthly_price: plan?.monthly_price,
   });
+  const defaultTotal = negotiatedTotal && negotiatedTotal > 0 ? negotiatedTotal : catalogTotal;
 
   useEffect(() => {
     setTotalAmount(String(defaultTotal || ""));
@@ -107,6 +109,15 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
+      const { data: contractedRow } = await supabase
+        .from("students")
+        .select("contracted_total_amount")
+        .eq("id", student.id)
+        .maybeSingle();
+      if (!cancelled) {
+        const stored = Number(contractedRow?.contracted_total_amount);
+        setNegotiatedTotal(Number.isFinite(stored) && stored > 0 ? stored : null);
+      }
       if (!student.pending_family_group_id) {
         if (!cancelled) {
           setFamily(null);
@@ -155,7 +166,7 @@ export function PrepaidApprovalDialog({ student, onDone }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [student.pending_family_group_id, toast]);
+  }, [student.id, student.pending_family_group_id, toast]);
 
   const months = useMemo(() => buildCoverageMonths(startsOn, duration), [startsOn, duration]);
 

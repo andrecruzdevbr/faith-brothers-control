@@ -65,13 +65,21 @@ BEGIN
       USING ERRCODE = 'P0001';
   END IF;
 
-  IF _approve IS TRUE AND _plan_id_current IS NULL AND NOT (
-    COALESCE(_audience, '') = 'veterano' AND EXISTS (
-      SELECT 1 FROM public.students s2
-      WHERE s2.id = _student_id AND s2.requested_training_days IS NOT NULL
-    )
+  IF _approve IS TRUE AND NOT EXISTS (
+    SELECT 1
+    FROM public.enrollment_commercial_terms t
+    WHERE t.status = 'applied'
+      AND (
+        t.student_id = _student_id
+        OR (
+          t.family_group_id IS NOT NULL
+          AND t.family_group_id = (
+            SELECT s2.pending_family_group_id FROM public.students s2 WHERE s2.id = _student_id
+          )
+        )
+      )
   ) THEN
-    RAISE EXCEPTION 'Defina as condições comerciais antes de aprovar o cadastro.'
+    RAISE EXCEPTION 'Defina e confirme as condições comerciais antes de aprovar o cadastro.'
       USING ERRCODE = 'P0001';
   END IF;
 

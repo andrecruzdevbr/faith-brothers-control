@@ -157,7 +157,7 @@ export function useMyBillings() {
           const { data, error } = await supabase
             .from("students")
             .select(
-              "id, plan_id, status, approved_at, payment_review_status, registration_audience, requested_training_days, requested_payment_method, plans(id, name, monthly_price, package_total_amount, duration_months, billing_mode, plan_kind, training_days_per_week, audience)",
+              "id, plan_id, status, approved_at, payment_review_status, registration_audience, requested_training_days, requested_payment_method, contracted_monthly_amount, contracted_total_amount, plans(id, name, monthly_price, package_total_amount, duration_months, billing_mode, plan_kind, training_days_per_week, audience)",
             )
             .eq("profile_user_id", userId)
             .maybeSingle();

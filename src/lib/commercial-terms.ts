@@ -271,12 +271,14 @@ export type PendingCommercialStudent = {
   requested_training_days?: number | null;
 };
 
-/** Inscrições antigas que já trouxeram plano ou frequência continuam aprováveis no fluxo anterior. */
+/**
+ * Toda inscrição ainda não aprovada precisa de confirmação comercial do administrador.
+ * Vale para iniciante, veterano e familiar, mesmo quando o cadastro antigo já trouxe plano ou frequência.
+ * Aluno já aprovado ou com contrato formalizado não volta para esta etapa.
+ */
 export function needsAdminCommercialDefinition(student: PendingCommercialStudent): boolean {
   if (student.status !== "pendente_aprovacao") return false;
   if (student.approved_at) return false;
-  if (student.plan_id) return false;
-  if (student.registration_audience === "veterano" && student.requested_training_days) return false;
   return true;
 }
 

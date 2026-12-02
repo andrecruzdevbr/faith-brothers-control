@@ -573,9 +573,13 @@ const Alunos = () => {
                       ? pendingChange.requested_plan[0]
                       : pendingChange.requested_plan
                     : null;
+                  const contractedMonthly = Number((aluno as { contracted_monthly_amount?: number | null }).contracted_monthly_amount);
                   const planLabel = formatPlanCurrentLabel(
                     plan
-                      ? { name: plan.name, monthly_price: plan.monthly_price }
+                      ? {
+                          name: plan.name,
+                          monthly_price: contractedMonthly > 0 ? contractedMonthly : plan.monthly_price,
+                        }
                       : fin?.plan_name
                         ? { name: fin.plan_name, monthly_price: null }
                         : null,

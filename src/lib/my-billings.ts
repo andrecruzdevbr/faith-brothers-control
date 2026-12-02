@@ -7,6 +7,8 @@ export type MyBillingStudent = {
   registration_audience: string | null;
   requested_training_days: number | null;
   requested_payment_method: string | null;
+  contracted_monthly_amount?: number | null;
+  contracted_total_amount?: number | null;
   plans: unknown;
 };
 

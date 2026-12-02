@@ -73,12 +73,23 @@ describe("commercial terms", () => {
     expect(needsAdminCommercialDefinition({
       status: "pendente_aprovacao",
       plan_id: "plan-1",
-    })).toBe(false);
+      registration_audience: "new_student",
+    })).toBe(true);
     expect(needsAdminCommercialDefinition({
       status: "pendente_aprovacao",
       plan_id: null,
       registration_audience: "veterano",
       requested_training_days: 3,
+    })).toBe(true);
+    expect(needsAdminCommercialDefinition({
+      status: "pendente_aprovacao",
+      approved_at: "2026-01-01",
+      plan_id: "plan-1",
+    })).toBe(false);
+    expect(needsAdminCommercialDefinition({
+      status: "ativo",
+      approved_at: "2026-01-01",
+      plan_id: "plan-1",
     })).toBe(false);
     const stripped = stripPublicCommercialFields({
       plan_id: "plan-1",

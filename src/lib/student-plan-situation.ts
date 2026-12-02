@@ -65,6 +65,8 @@ export type StudentPlanSituationInput = {
   asOf?: string | null;
   isFamilyMember?: boolean;
   hideFinancialDetails?: boolean;
+  contractedMonthly?: number | null;
+  contractedTotal?: number | null;
 };
 
 export type StudentPlanSituationView = {
@@ -211,11 +213,17 @@ export function buildStudentPlanSituationView(
   let totalAmountLabel: string | null = null;
   let amountSuffix: string | null = null;
   if (!isVeteranAwaitingPlan && !isAwaitingPaymentConfirm && !input.hideFinancialDetails && input.plan) {
-    const monthly = Number(input.plan.monthly_price ?? NaN);
+    const negotiatedMonthly = Number(input.contractedMonthly ?? NaN);
+    const negotiatedTotal = Number(input.contractedTotal ?? NaN);
+    const monthly = Number.isFinite(negotiatedMonthly) && negotiatedMonthly > 0
+      ? negotiatedMonthly
+      : Number(input.plan.monthly_price ?? NaN);
     const isPrepaid = input.plan.billing_mode === "machine_prepaid";
-    const packageTotal =
-      input.contract?.total_amount != null
-        ? Number(input.contract.total_amount)
+    const formalizedTotal = Number(input.contract?.total_amount ?? NaN);
+    const packageTotal = Number.isFinite(formalizedTotal) && formalizedTotal > 0
+      ? formalizedTotal
+      : Number.isFinite(negotiatedTotal) && negotiatedTotal > 0
+        ? negotiatedTotal
         : isPrepaid
           ? Number(input.plan.package_total_amount ?? NaN)
           : NaN;

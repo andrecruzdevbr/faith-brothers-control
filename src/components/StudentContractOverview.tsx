@@ -167,6 +167,8 @@ export function StudentContractOverview({ studentId }: Props) {
         registration_audience: studentRow?.registration_audience,
         requested_training_days: studentRow?.requested_training_days ?? memberFrequency,
         requested_payment_method: studentRow?.requested_payment_method,
+        contractedMonthly: studentRow?.contracted_monthly_amount,
+        contractedTotal: studentRow?.contracted_total_amount,
         plan: plan
           ? {
               ...plan,

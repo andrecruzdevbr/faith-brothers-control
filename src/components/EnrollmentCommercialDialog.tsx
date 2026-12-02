@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency } from "@/lib/api";
 import {
   buildCommercialSnapshot,
+  officialContractedTotal,
   PAYMENT_METHOD_LABELS,
   paymentMethodsForPlan,
   type CatalogPlanRef,
@@ -71,7 +72,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     void (async () => {
       const { data: studentRow } = await supabase
         .from("students")
-        .select("academy_id")
+        .select("academy_id, plan_id, requested_payment_method, requested_installments, contracted_total_amount")
         .eq("id", student.id)
         .maybeSingle();
       const academyId = studentRow?.academy_id;
@@ -82,7 +83,20 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         .eq("academy_id", academyId)
         .eq("active", true)
         .order("name");
-      setPlans((data ?? []) as CatalogPlanRef[]);
+      const loaded = (data ?? []) as CatalogPlanRef[];
+      setPlans(loaded);
+      const current = loaded.find((item) => item.id === studentRow.plan_id);
+      if (current) {
+        setPlanId(current.id);
+        const storedTotal = Number(studentRow.contracted_total_amount);
+        const catalogTotal = officialContractedTotal(current);
+        if (storedTotal > 0 && Math.abs(storedTotal - catalogTotal) > 0.01) {
+          setMode("custom");
+          setContractedTotal(String(storedTotal));
+        }
+      }
+      if (studentRow.requested_payment_method) setPaymentMethod(studentRow.requested_payment_method);
+      if (studentRow.requested_installments) setInstallments(String(studentRow.requested_installments));
       const consentClient = supabase as unknown as {
         from: (table: string) => {
           select: (columns: string) => {
@@ -189,7 +203,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         <DialogHeader>
           <DialogTitle>Condições comerciais e aprovação</DialogTitle>
           <DialogDescription>
-            Somente o administrador define plano e pagamento. O catálogo oficial não é alterado.
+            Somente o administrador confirma plano e pagamento, inclusive quando a inscrição antiga já trouxe essas informações. O catálogo oficial não é alterado e um valor negociado permanece só neste contrato.
           </DialogDescription>
         </DialogHeader>
 

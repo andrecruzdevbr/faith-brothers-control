@@ -24,7 +24,7 @@ Antes de aprovar uma inscrição nova sem plano, o administrador escolhe:
 - ou um valor negociado, gravado apenas no contrato daquele aluno.
 
 O catálogo oficial não é alterado. O valor contratado fica em `enrollment_commercial_terms` e nas colunas `students.contracted_total_amount` e `students.contracted_monthly_amount`.
-Inscrições antigas que já possuem plano, ou veteranos que já informaram a frequência, continuam no fluxo anterior.
+Inscrições antigas podem manter plano e frequência já informados, mas o administrador precisa conferir e confirmar essas condições antes da aprovação. Iniciantes, veteranos e planos familiares seguem essa confirmação. Contratos já formalizados não são reescritos.
 A recusa da autorização de imagem não impede a aprovação.
 
 ## Autorização de imagem
