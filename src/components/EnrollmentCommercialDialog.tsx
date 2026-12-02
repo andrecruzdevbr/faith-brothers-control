@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency } from "@/lib/api";
 import {
+  addMonths,
   buildCommercialSnapshot,
   buildCustomCommercialSnapshot,
   CUSTOM_DURATION_OPTIONS,
@@ -45,6 +46,23 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   onApproved: (studentId: string) => Promise<void>;
 };
+
+function dueDateLabels(snapshot: CommercialSnapshot): string[] {
+  if (!snapshot.startsOn) return [];
+  const count = snapshot.recurring
+    ? Math.max(1, snapshot.durationMonths)
+    : Math.max(1, snapshot.installmentAmounts.length);
+  const [year, month, day] = snapshot.startsOn.split("-").map(Number);
+  let anchor = snapshot.startsOn;
+  if (snapshot.dueDay) {
+    const padded = String(snapshot.dueDay).padStart(2, "0");
+    const sameMonth = `${year}-${String(month).padStart(2, "0")}-${padded}`;
+    anchor = snapshot.dueDay >= day
+      ? sameMonth
+      : `${addMonths(`${year}-${String(month).padStart(2, "0")}-01`, 1).slice(0, 8)}${padded}`;
+  }
+  return Array.from({ length: count }, (_, index) => addMonths(anchor, index));
+}
 
 export function EnrollmentCommercialDialog({ open, student, onOpenChange, onApproved }: Props) {
   const { toast } = useToast();
@@ -258,6 +276,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
             <p><strong>Frequência:</strong> {snapshot.weeklyFrequency ? `${snapshot.weeklyFrequency}x por semana` : "Conforme o plano"}</p>
             <p><strong>Vigência:</strong> {snapshot.durationMonths} {snapshot.durationMonths === 1 ? "mês" : "meses"}{snapshot.startsOn ? `, início ${snapshot.startsOn}` : ""}</p>
             <p><strong>Valor contratado:</strong> {formatCurrency(snapshot.contractedTotal)}</p>
+            <p><strong>Referência mensal:</strong> {formatCurrency(snapshot.contractedMonthly)}</p>
             {snapshot.mode === "custom" && snapshot.catalogTotal > 0 ? (
               <p><strong>Referência oficial:</strong> {formatCurrency(snapshot.catalogTotal)} (inalterada no catálogo)</p>
             ) : null}
@@ -268,6 +287,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                 ? "Recorrente"
                 : snapshot.installmentAmounts.map((amount) => formatCurrency(amount)).join(", ")}
             </p>
+            <p><strong>Vencimentos:</strong> {dueDateLabels(snapshot).join(", ") || "Informe a data de início"}</p>
             <p><strong>Uso de imagem:</strong> {consentLabel}</p>
             <p className="text-xs text-muted-foreground">
               A recusa da autorização de imagem não impede esta aprovação. Nenhuma cobrança é marcada como paga apenas pela escolha da forma de pagamento.
@@ -383,6 +403,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                     ? "Cobrança recorrente. O pagamento não é marcado como realizado."
                     : `Parcelas: ${snapshot.installmentAmounts.map((amount) => formatCurrency(amount)).join(" + ")}`}
                 </p>
+                <p>Vencimentos: {dueDateLabels(snapshot).join(", ") || "informe a data de início"}</p>
               </div>
             ) : null}
             {previewError ? <p className="text-sm text-destructive" role="alert">{previewError}</p> : null}
