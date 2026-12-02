@@ -1206,6 +1206,10 @@ export type Database = {
           requested_billing_period: string | null
           requested_installments: number | null
           requested_payment_method: string | null
+          contracted_total_amount: number | null
+          contracted_monthly_amount: number | null
+          commercial_defined_by: string | null
+          commercial_defined_at: string | null
           requested_training_days: number | null
           start_date: string | null
           status: Database["public"]["Enums"]["student_status"]
@@ -1237,6 +1241,10 @@ export type Database = {
           requested_billing_period?: string | null
           requested_installments?: number | null
           requested_payment_method?: string | null
+          contracted_total_amount?: number | null
+          contracted_monthly_amount?: number | null
+          commercial_defined_by?: string | null
+          commercial_defined_at?: string | null
           requested_training_days?: number | null
           start_date?: string | null
           status?: Database["public"]["Enums"]["student_status"]
@@ -1268,6 +1276,10 @@ export type Database = {
           requested_billing_period?: string | null
           requested_installments?: number | null
           requested_payment_method?: string | null
+          contracted_total_amount?: number | null
+          contracted_monthly_amount?: number | null
+          commercial_defined_by?: string | null
+          commercial_defined_at?: string | null
           requested_training_days?: number | null
           start_date?: string | null
           status?: Database["public"]["Enums"]["student_status"]

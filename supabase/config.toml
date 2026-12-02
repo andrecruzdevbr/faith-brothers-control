@@ -33,4 +33,8 @@ verify_jwt = false
 [functions.whatsapp-status]
 verify_jwt = true
 
+# Token do responsável é a credencial. Não exige JWT de aluno.
+[functions.image-consent]
+verify_jwt = false
+
 # record-attendance e send-whatsapp também usam verify_jwt = true (padrão Supabase)

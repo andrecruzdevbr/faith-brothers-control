@@ -77,6 +77,7 @@ type StudentRow = {
   requested_payment_method?: string | null;
   payment_review_status?: string | null;
   status?: string | null;
+  contracted_monthly_amount?: number | null;
   plans: PlanEmbed | PlanEmbed[] | null;
   student_billing_profiles:
     | StudentBillingProfile
@@ -437,7 +438,7 @@ Deno.serve(async (req) => {
     let studentsQuery = supabase
       .from("students")
       .select(`
-        id, academy_id, full_name, email, whatsapp, asaas_customer_id, plan_id, requested_payment_method, payment_review_status, status,
+        id, academy_id, full_name, email, whatsapp, asaas_customer_id, plan_id, requested_payment_method, payment_review_status, status, contracted_monthly_amount,
         student_billing_profiles ( tax_id ),
         plans ( id, name, monthly_price, billing_mode ),
         academies!inner ( name, finance_contact_name, finance_whatsapp,
@@ -562,7 +563,9 @@ Deno.serve(async (req) => {
         requestedPaymentMethod: student.requested_payment_method,
         billingMode: plan.billing_mode,
         paymentReviewStatus: student.payment_review_status,
-        monthlyPrice: Number(plan.monthly_price),
+        monthlyPrice: Number.isFinite(Number(student.contracted_monthly_amount)) && Number(student.contracted_monthly_amount) > 0
+          ? Number(student.contracted_monthly_amount)
+          : Number(plan.monthly_price),
       });
       if (!boletoGate.eligible) {
         processed.push({
@@ -606,7 +609,10 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const planAmount = Number(plan.monthly_price);
+      const contractedMonthly = Number(student.contracted_monthly_amount);
+      const planAmount = Number.isFinite(contractedMonthly) && contractedMonthly > 0
+        ? contractedMonthly
+        : Number(plan.monthly_price);
       if (!Number.isFinite(planAmount) || planAmount <= 0) {
         processed.push(
           buildFailedProcessedEntry({

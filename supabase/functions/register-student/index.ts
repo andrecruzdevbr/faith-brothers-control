@@ -327,21 +327,26 @@ Deno.serve(async (req) => {
     const degrees = 0;
     const rawTaxId = body.billing_tax_id == null ? "" : String(body.billing_tax_id);
     const billingTaxId = rawTaxId ? normalizeTaxId(rawTaxId) : "";
-    const planId = String(body.plan_id ?? "").trim();
+    const publicSignup = !adminCreated;
+    const planId = publicSignup ? "" : String(body.plan_id ?? "").trim();
     const birthDate = String(body.birth_date ?? "").trim();
     const guardianName = String(body.guardian_name ?? "").trim();
-    const paymentMethod = body.payment_method ? String(body.payment_method).trim() : null;
-    const installments =
-      body.installments == null || body.installments === undefined
-        ? null
-        : Number(body.installments);
+    const paymentMethod = publicSignup
+      ? null
+      : body.payment_method
+        ? String(body.payment_method).trim()
+        : null;
+    const installments = publicSignup || body.installments == null || body.installments === undefined
+      ? null
+      : Number(body.installments);
     const registrationAudience = body.registration_audience
       ? String(body.registration_audience).trim()
       : null;
-    const requestedTrainingDays =
-      body.requested_training_days == null || body.requested_training_days === undefined
-        ? null
-        : Number(body.requested_training_days);
+    const requestedTrainingDays = publicSignup
+      || body.requested_training_days == null
+      || body.requested_training_days === undefined
+      ? null
+      : Number(body.requested_training_days);
     const isVeteran = registrationAudience === "veterano";
     const contractType = String(body.contract_type ?? "individual").trim() || "individual";
     const familyMode = body.family_mode ? String(body.family_mode).trim() : null;
@@ -363,10 +368,9 @@ Deno.serve(async (req) => {
     const financialResponsibleEmail = body.financial_responsible_email
       ? String(body.financial_responsible_email).trim()
       : null;
-    const responsibleWeeklyFrequency =
-      body.responsible_weekly_frequency == null
-        ? null
-        : Number(body.responsible_weekly_frequency);
+    const responsibleWeeklyFrequency = publicSignup || body.responsible_weekly_frequency == null
+      ? null
+      : Number(body.responsible_weekly_frequency);
     const responsibleTrains = body.responsible_trains !== false;
     const wizardMembers = Array.isArray(body.members)
       ? body.members.map((m) => {
@@ -375,6 +379,7 @@ Deno.serve(async (req) => {
           return {
             ...m,
             degrees: 0,
+            training_days: publicSignup ? null : m.training_days ?? null,
             // Family holder is the legal guardian of minor dependents (ignore client value).
             guardian_name: minor ? financialResponsibleName || fullName : null,
           };
@@ -445,21 +450,59 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (isVeteran) {
+    if (!publicSignup && isVeteran) {
       if (requestedTrainingDays !== 1 && requestedTrainingDays !== 2 && requestedTrainingDays !== 3 && requestedTrainingDays !== 5) {
         return new Response(
           JSON.stringify({ error: "Veterano: escolha 1, 2, 3 ou 5 dias por semana." }),
           { status: 400, headers },
         );
       }
-    } else if (!planId && !isFamilyWizard) {
+    } else if (!publicSignup && !planId && !isFamilyWizard) {
       return new Response(JSON.stringify({ error: "Selecione um plano desejado." }), {
         status: 400,
         headers,
       });
     }
 
-    if (isFamilyWizard && !planId) {
+    const imageConsent = body.image_consent && typeof body.image_consent === "object"
+      ? body.image_consent as Record<string, unknown>
+      : null;
+    if (publicSignup) {
+      const decision = String(imageConsent?.decision ?? "");
+      const minor = isMinor(birthDate);
+      if (imageConsent?.read_confirmed !== true) {
+        return new Response(
+          JSON.stringify({ error: "Confirme a leitura do Termo de Autorização de Uso de Imagem." }),
+          { status: 400, headers },
+        );
+      }
+      if (decision !== "autorizado" && decision !== "nao_autorizado") {
+        return new Response(
+          JSON.stringify({ error: "Registre se autoriza ou não autoriza o uso de imagem." }),
+          { status: 400, headers },
+        );
+      }
+      if (String(imageConsent?.term_version ?? "") !== "2026-12-02-minuta-1") {
+        return new Response(JSON.stringify({ error: "Versão do termo de imagem inválida." }), {
+          status: 400,
+          headers,
+        });
+      }
+      if (minor && (imageConsent?.actor_role !== "responsavel" || imageConsent?.legal_authority_confirmed !== true)) {
+        return new Response(
+          JSON.stringify({ error: "A decisão de menor de idade deve ser do responsável legal." }),
+          { status: 400, headers },
+        );
+      }
+      if (!minor && imageConsent?.actor_role !== "aluno") {
+        return new Response(
+          JSON.stringify({ error: "O aluno adulto registra a própria decisão." }),
+          { status: 400, headers },
+        );
+      }
+    }
+
+    if (!publicSignup && isFamilyWizard && !planId) {
       return new Response(JSON.stringify({ error: "Selecione um plano familiar." }), {
         status: 400,
         headers,
@@ -677,6 +720,17 @@ Deno.serve(async (req) => {
               : null,
             _responsible_trains: responsibleTrains,
             _members: wizardMembers,
+            _require_image_consent: publicSignup,
+            _image_decision: imageConsent ? String(imageConsent.decision ?? "") : null,
+            _image_read_confirmed: imageConsent?.read_confirmed === true,
+            _image_actor_name: imageConsent ? String(imageConsent.actor_name ?? "") : null,
+            _image_actor_role: imageConsent ? String(imageConsent.actor_role ?? "") : null,
+            _image_relationship: imageConsent ? String(imageConsent.relationship ?? "") : null,
+            _image_document: imageConsent ? String(imageConsent.document ?? "") : null,
+            _image_contact: imageConsent ? String(imageConsent.contact ?? "") : null,
+            _image_legal_authority: imageConsent?.legal_authority_confirmed === true,
+            _image_term_version: imageConsent ? String(imageConsent.term_version ?? "") : null,
+            _image_origin: "inscricao_publica",
           },
         );
 
@@ -743,7 +797,7 @@ Deno.serve(async (req) => {
             success: true,
             message: adminCreated
               ? "Família cadastrada e aprovada cadastralmente. Pagamento (se houver) continua em etapa separada. O aluno acessa com “Esqueci minha senha”."
-              : "Cadastro familiar enviado. Aguarde a academia confirmar o pagamento. Nenhum boleto é gerado no cadastro.",
+              : "Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.",
             email,
             student_id: result.responsible_student_id ?? null,
             family_group_id: result.family_group_id,
@@ -787,6 +841,17 @@ Deno.serve(async (req) => {
               ? "new_student"
               : registrationAudience,
           _requested_training_days: isVeteran ? requestedTrainingDays : null,
+          _require_image_consent: publicSignup,
+          _image_decision: imageConsent ? String(imageConsent.decision ?? "") : null,
+          _image_read_confirmed: imageConsent?.read_confirmed === true,
+          _image_actor_name: imageConsent ? String(imageConsent.actor_name ?? "") : null,
+          _image_actor_role: imageConsent ? String(imageConsent.actor_role ?? "") : null,
+          _image_relationship: imageConsent ? String(imageConsent.relationship ?? "") : null,
+          _image_document: imageConsent ? String(imageConsent.document ?? "") : null,
+          _image_contact: imageConsent ? String(imageConsent.contact ?? "") : null,
+          _image_legal_authority: imageConsent?.legal_authority_confirmed === true,
+          _image_term_version: imageConsent ? String(imageConsent.term_version ?? "") : null,
+          _image_origin: "inscricao_publica",
         },
       );
 
@@ -838,7 +903,7 @@ Deno.serve(async (req) => {
           success: true,
           message: adminCreated
             ? "Aluno cadastrado e aprovado cadastralmente. Pagamento (se houver) continua em etapa separada. Acesso: “Esqueci minha senha”."
-            : "Cadastro realizado. Aguarde a aprovação da academia.",
+            : "Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.",
           email,
           student_id: studentId,
           admin_created: adminCreated,
