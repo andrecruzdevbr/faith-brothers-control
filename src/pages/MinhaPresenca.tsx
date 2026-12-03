@@ -119,14 +119,20 @@ const MinhaPresenca = () => {
       }
 
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const baseUrl = import.meta.env.VITE_SUPABASE_URL ?? `https://${projectId}.supabase.co`;
+      const publishableKey = (
+        import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY
+      ) as string | undefined;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      };
+      if (publishableKey) headers.apikey = publishableKey;
       const res = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/record-attendance`,
+        `${baseUrl}/functions/v1/record-attendance`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
+          headers,
           body: JSON.stringify({ token }),
         }
       );

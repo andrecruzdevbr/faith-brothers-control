@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { buildPublicFunctionHeaders } from "../../supabase/functions/_shared/api-keys";
 
 const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
 const baseUrl = import.meta.env.VITE_SUPABASE_URL ?? `https://${projectId}.supabase.co`;
@@ -12,16 +13,15 @@ export async function callEdgeFunction<T>(
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY
   ) as string | undefined;
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  let headers: Record<string, string>;
 
   if (options?.requireAuth !== false) {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new Error("Não autenticado");
-    headers.Authorization = `Bearer ${session.access_token}`;
+    headers = { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` };
     if (publishableKey) headers.apikey = publishableKey;
-  } else if (publishableKey) {
-    headers.apikey = publishableKey;
-    headers.Authorization = `Bearer ${publishableKey}`;
+  } else {
+    headers = buildPublicFunctionHeaders(publishableKey);
   }
 
   const res = await fetch(`${baseUrl}/functions/v1/${name}`, {

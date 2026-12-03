@@ -1,16 +1,31 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { selectPublishableApiKey, selectSecretApiKey } from "./api-keys.ts";
 import { getEnv } from "./env.ts";
 
+export function resolveSecretApiKey(legacyFallbackEnv = "SUPABASE_SERVICE_ROLE_KEY"): string {
+  return selectSecretApiKey({
+    secretKeysJson: Deno.env.get("SUPABASE_SECRET_KEYS"),
+    secretKey: Deno.env.get("SUPABASE_SECRET_KEY"),
+    legacyServiceRoleKey: Deno.env.get(legacyFallbackEnv),
+  });
+}
+
+export function resolvePublishableApiKey(): string {
+  return selectPublishableApiKey({
+    publishableKeysJson: Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"),
+    publishableKey: Deno.env.get("SUPABASE_PUBLISHABLE_KEY"),
+    legacyAnonKey: Deno.env.get("SUPABASE_ANON_KEY"),
+  });
+}
+
 export function createServiceClient(): SupabaseClient {
-  return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_SERVICE_ROLE_KEY"), {
+  return createClient(getEnv("SUPABASE_URL"), resolveSecretApiKey(), {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 }
 
 export function createUserClient(authHeader: string): SupabaseClient {
-  const key = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  if (!key) throw new Error("SUPABASE_ANON_KEY is not configured");
-  return createClient(getEnv("SUPABASE_URL"), key, {
+  return createClient(getEnv("SUPABASE_URL"), resolvePublishableApiKey(), {
     global: { headers: { Authorization: authHeader } },
   });
 }

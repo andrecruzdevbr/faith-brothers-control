@@ -1,5 +1,5 @@
 import { corsHeaders, handleOptions } from "../_shared/cors.ts";
-import { createServiceClient, createUserClient } from "../_shared/supabase.ts";
+import { createServiceClient, createUserClient, resolveSecretApiKey } from "../_shared/supabase.ts";
 import { getEnv } from "../_shared/env.ts";
 import { queueWhatsApp } from "../_shared/whatsapp.ts";
 import {
@@ -356,10 +356,12 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     const cronSecret = getEnv("BILLING_CRON_SECRET");
-    const serviceRole = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceRole = resolveSecretApiKey("SUPABASE_SERVICE_ROLE_KEY");
+    const apiKeyHeader = req.headers.get("apikey");
     const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : "";
     const isCronCall =
       timingSafeEqualString(req.headers.get("x-cron-secret"), cronSecret) ||
+      timingSafeEqualString(apiKeyHeader, serviceRole) ||
       timingSafeEqualString(bearer, serviceRole);
     let academyIdFilter: string | null = null;
     let body: GenerateBody = {};
@@ -628,7 +630,6 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const contractedMonthly = Number(student.contracted_monthly_amount);
       const planAmount = Number.isFinite(contractedMonthly) && contractedMonthly > 0
         ? contractedMonthly
         : Number(plan.monthly_price);
