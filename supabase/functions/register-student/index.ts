@@ -752,7 +752,7 @@ Deno.serve(async (req) => {
             _belt: responsibleTrains ? belt : "Branca",
             _degrees: responsibleTrains ? degrees : 0,
             _tax_id: billingTaxId || null,
-            _plan_id: planId,
+            _plan_id: planId || null,
             _birth_date: birthDate,
             _guardian_name: guardianName || null,
             _payment_method: paymentMethod,

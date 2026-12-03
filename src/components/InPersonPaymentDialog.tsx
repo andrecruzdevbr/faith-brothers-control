@@ -40,11 +40,13 @@ export function InPersonPaymentDialog({ open, billing, onOpenChange, onConfirmed
     setSubmitting(true);
     setError(null);
     try {
-      const rpc = supabase.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => Promise<{ error: { message: string } | null }>;
-      const { error: rpcError } = await rpc("confirm_in_person_monthly_payment", {
+      const db = supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ error: { message: string } | null }>;
+      };
+      const { error: rpcError } = await db.rpc("confirm_in_person_monthly_payment", {
         _billing_id: billing.id,
         _received_on: receivedOn,
         _amount: billing.amount,

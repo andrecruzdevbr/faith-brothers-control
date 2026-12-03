@@ -107,4 +107,20 @@ describe("Supabase modern API keys and legacy compatibility", () => {
       expect(() => new vm.Script(compiled.outputText), dir).not.toThrow();
     }
   });
+
+  it("never detaches supabase.rpc or supabase.from method receivers in src/", () => {
+    const checkDir = (dirPath: string) => {
+      for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
+        const full = resolve(dirPath, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== "test") checkDir(full);
+          continue;
+        }
+        if (!entry.name.endsWith(".ts") && !entry.name.endsWith(".tsx")) continue;
+        const content = readFileSync(full, "utf8");
+        expect(content, full).not.toMatch(/=\s*\(?supabase\.(rpc|from)\b/);
+      }
+    };
+    checkDir(resolve(process.cwd(), "src"));
+  });
 });

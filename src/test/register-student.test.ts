@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mapRegisterStudentRpcError } from "../../supabase/functions/_shared/register-errors.ts";
 import { buildRegistrationReceivedMessage } from "../../supabase/functions/_shared/whatsapp-messages.ts";
 import { dispatchRegistrationWhatsApp } from "../../supabase/functions/_shared/registration-whatsapp.ts";
@@ -134,5 +136,14 @@ describe("register-student WhatsApp confirmation", () => {
     });
     expect(logged).not.toContain("secret-should-not-leak");
     expect(logged).toContain("[REDACTED]");
+  });
+
+  it("normalizes empty planId to null before calling register_family_wizard_atomic", () => {
+    const src = readFileSync(
+      resolve(process.cwd(), "supabase/functions/register-student/index.ts"),
+      "utf8",
+    );
+    expect(src).toContain("_plan_id: planId || null,");
+    expect(src).not.toMatch(/_plan_id:\s*planId\s*,/);
   });
 });

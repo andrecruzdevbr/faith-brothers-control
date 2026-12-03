@@ -243,11 +243,13 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     setSubmitting(true);
     setError(null);
     try {
-      const rpc = (supabase.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => Promise<{ error: { message: string } | null }>) ;
-      const { error: rpcError } = await rpc("approve_enrollment_with_terms", {
+      const db = supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ error: { message: string } | null }>;
+      };
+      const { error: rpcError } = await db.rpc("approve_enrollment_with_terms", {
         _student_id: student.id,
         _mode: snapshot.mode,
         _plan_id: snapshot.planId,
@@ -263,7 +265,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
       });
       if (rpcError) throw new Error(rpcError.message);
       if (settlement === "monthly_in_person") {
-        const { error: monthlyError } = await rpc("activate_in_person_monthly_enrollment", {
+        const { error: monthlyError } = await db.rpc("activate_in_person_monthly_enrollment", {
           _student_id: student.id,
           _today: brazilCivilDate(new Date()),
         });

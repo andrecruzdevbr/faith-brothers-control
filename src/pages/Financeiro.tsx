@@ -160,11 +160,13 @@ const Financeiro = () => {
 
   useEffect(() => {
     if (!isAdmin || !academyId) return;
-    const rpc = supabase.rpc as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ error: { message: string } | null }>;
-    void rpc("refresh_in_person_overdue", { _today: brazilCivilDate(new Date()) }).then(() => {
+    const db = supabase as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ error: { message: string } | null }>;
+    };
+    void db.rpc("refresh_in_person_overdue", { _today: brazilCivilDate(new Date()) }).then(() => {
       void refetchBillings();
     });
   }, [isAdmin, academyId, refetchBillings]);
