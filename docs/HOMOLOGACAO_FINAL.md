@@ -8,18 +8,19 @@ Este relatório descreve o ambiente que o auditor independente pode usar. Ele n�
 - Branch: `feat/admin-enrollment-image-consent`
 - Pull request: https://github.com/andrecruzdevbr/faith-brothers-control/pull/14
 - O Preview verificado em `/cadastro` e no bundle foi o de `1ac961fd14865983134ff354fc39f5c56cb866b9`, deployment `dpl_HCqw3stGBKqBqrwjThpnTJ8KNmmU`.
-- O commit que acrescenta o rótulo "Plano negociado", os testes de navegador e este relatório é o HEAD da branch depois da publicação deste arquivo. O deployment desse commit é o Preview definitivo assim que a Vercel o marcar como Ready. O bundle não muda entre esse commit e um commit posterior que só ajuste este texto.
+- Commit da aplicação com o rótulo "Plano negociado", os testes de navegador e este relatório: `e20447416483cb533ee4b3b6e20771b1c0004c99`.
+- O deployment desse commit é o Preview definitivo quando a Vercel o marca como Ready. Um commit posterior que só ajuste este texto não altera o bundle.
 
 ## Preview
 
-- Deployment: `dpl_HCqw3stGBKqBqrwjThpnTJ8KNmmU`
-- URL: https://faith-brothers-control-jv09a8nza-acruz6-1494s-projects.vercel.app
+- Deployment definitivo: `dpl_GqKxvz2ihiD9SDmrBWBGyrpKhq93`
+- URL: https://faith-brothers-control-acqq2t1sh-acruz6-1494s-projects.vercel.app
 - Estado lido na CLI: Ready
-- GitHub marcou o commit `1ac961fd14865983134ff354fc39f5c56cb866b9` como deployment concluído nesse mesmo identificador
+- GitHub marcou o commit `e20447416483cb533ee4b3b6e20771b1c0004c99` como deployment concluído nesse mesmo identificador
+- O deployment anterior `dpl_HCqw3stGBKqBqrwjThpnTJ8KNmmU` corresponde a `1ac961fd14865983134ff354fc39f5c56cb866b9`, no qual o bundle foi lido e continha a homologação
 - Alias da branch: https://faith-brothers-control-git-feat-ad-ce4719-acruz6-1494s-projects.vercel.app
-- `/cadastro` abriu no navegador já autenticado na Vercel e mostrou cadastro individual e familiar, sem seletor de plano na primeira tela
-- O bundle `assets/index-C9F_vqms.js` desse deployment contém `https://apbksfaztfkxshxffpik.supabase.co`
-- A busca pelo ref de produção `wojqjxtaqjasnfhbotxi` não foi necessária para identificar o destino: a URL efetiva no bundle é a de homologação
+- `/cadastro` do deployment definitivo abriu no navegador autenticado na Vercel e mostrou cadastro individual e familiar, sem seletor de plano
+- O bundle do deployment anterior, `assets/index-C9F_vqms.js`, contém `https://apbksfaztfkxshxffpik.supabase.co`. Os dois deployments usam o mesmo ambiente de Preview da Vercel. O HTML do deployment definitivo traz o identificador `dpl_GqKxvz2ihiD9SDmrBWBGyrpKhq93`
 - Sem sessão da Vercel, a mesma URL responde 302 para o SSO. O Preview não está público
 
 Produção continua em https://faith-brothers-control.vercel.app e no projeto `wojqjxtaqjasnfhbotxi`. Nenhum dos dois foi alterado.
