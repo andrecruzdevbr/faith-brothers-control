@@ -322,7 +322,28 @@ Deno.serve(async (req) => {
           ? String(body.password).trim()
           : generateSecurePassword())
       : String(body.password ?? "");
-    const academyId = academyIdEarly;
+    // Cadastro público: o vínculo com a Faith Brothers é automático e validado aqui.
+    let academyId = academyIdEarly;
+    if (!adminCreated) {
+      const resolver = createServiceClient();
+      const { data: academyRows, error: academyListError } = await resolver
+        .from("academies")
+        .select("id, name, slug");
+      if (academyListError) throw new Error(academyListError.message);
+      const rows = (academyRows ?? []) as Array<{ id: string; name: string | null; slug: string | null }>;
+      const faithRows = rows.filter((row) => /faith/i.test(`${row.slug ?? ""} ${row.name ?? ""}`));
+      const target = faithRows.length === 1 ? faithRows[0] : rows.length === 1 ? rows[0] : null;
+      if (!target) {
+        return new Response(
+          JSON.stringify({ error: "Cadastro indisponível no momento. Tente novamente mais tarde." }),
+          { status: 503, headers },
+        );
+      }
+      if (academyIdEarly && academyIdEarly !== target.id) {
+        return new Response(JSON.stringify({ error: "Academia inválida." }), { status: 400, headers });
+      }
+      academyId = target.id;
+    }
     const belt = String(body.belt ?? "Branca").trim() || "Branca";
     // Public registration collects belt only; degrees stay 0 until ADM updates.
     const degrees = 0;
@@ -382,11 +403,27 @@ Deno.serve(async (req) => {
           const consentActor = m.image_consent && typeof m.image_consent === "object"
             ? String(m.image_consent.actor_name ?? "").trim()
             : "";
+          // Público: cada menor traz o próprio responsável legal (obrigatório). Admin mantém a regra anterior.
+          const ownGuardian = String(m.guardian_name ?? "").trim();
+          const memberGuardian = minor
+            ? publicSignup ? ownGuardian : consentActor || financialResponsibleName || fullName
+            : null;
+          const memberConsent = m.image_consent && typeof m.image_consent === "object"
+            ? minor && publicSignup
+              ? {
+                  ...m.image_consent,
+                  actor_name: memberGuardian,
+                  actor_role: "responsavel",
+                  relationship: String(m.image_consent.relationship ?? "").trim() || "responsável legal",
+                }
+              : m.image_consent
+            : m.image_consent;
           return {
             ...m,
             degrees: 0,
             training_days: publicSignup ? null : m.training_days ?? null,
-            guardian_name: minor ? consentActor || financialResponsibleName || fullName : null,
+            guardian_name: memberGuardian,
+            image_consent: memberConsent,
           };
         })
       : [];
@@ -413,6 +450,26 @@ Deno.serve(async (req) => {
     });
     if (birthError) {
       return new Response(JSON.stringify({ error: birthError }), { status: 400, headers });
+    }
+
+    // Menores: nome completo do responsável legal é obrigatório, com ou sem coleta de imagem.
+    if (publicSignup) {
+      if (isMinor(birthDate) && guardianName.length < 3) {
+        return new Response(
+          JSON.stringify({ error: "Informe o nome completo do responsável legal do aluno menor de idade." }),
+          { status: 400, headers },
+        );
+      }
+      for (const member of wizardMembers) {
+        if (member.existing_student_id) continue;
+        const memberBirth = String(member.birth_date ?? "").trim();
+        if (memberBirth && isMinor(memberBirth) && String(member.guardian_name ?? "").trim().length < 3) {
+          return new Response(
+            JSON.stringify({ error: "Informe o nome completo do responsável legal de cada integrante menor de idade." }),
+            { status: 400, headers },
+          );
+        }
+      }
     }
 
     if (password.length < 8) {
@@ -480,9 +537,18 @@ Deno.serve(async (req) => {
       });
     }
 
-    const imageConsent = body.image_consent && typeof body.image_consent === "object"
+    const rawImageConsent = body.image_consent && typeof body.image_consent === "object"
       ? body.image_consent as Record<string, unknown>
       : null;
+    // Menor: a manifestação reutiliza o responsável legal informado no cadastro.
+    const imageConsent = rawImageConsent && publicSignup && isMinor(birthDate)
+      ? {
+          ...rawImageConsent,
+          actor_name: guardianName,
+          actor_role: "responsavel",
+          relationship: String(rawImageConsent.relationship ?? "").trim() || "responsável legal",
+        }
+      : rawImageConsent;
     if (publicSignup && consentCollectionEnabled && (!isFamilyWizard || responsibleTrains)) {
       const decision = String(imageConsent?.decision ?? "");
       const minor = isMinor(birthDate);

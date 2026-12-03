@@ -143,6 +143,8 @@ export function validateFamilyWizardMembers(
     expectedPractitionerCount?: number | null;
     requireFrequency?: boolean;
     requireImageConsent?: boolean;
+    /** Cadastro público: cada menor informa o próprio responsável legal (nome completo obrigatório). */
+    requireOwnGuardian?: boolean;
   },
 ): { ok: true } | { ok: false; error: string } {
   const responsibleTrains = options?.responsibleTrains === true;
@@ -186,12 +188,18 @@ export function validateFamilyWizardMembers(
     if (!m.birthDate) {
       return { ok: false, error: "Informe a data de nascimento de cada integrante." };
     }
-    // Minors inherit legal guardian from family holder — no per-member field.
+    // Admin: minors inherit legal guardian from family holder. Público: cada menor informa o seu.
+    const ownGuardian = options?.requireOwnGuardian === true;
     const birthError = validateStudentBirthFields({
       birthDate: m.birthDate,
-      guardianName: isMinor(m.birthDate) ? holder || m.guardianName : m.guardianName,
+      guardianName: isMinor(m.birthDate)
+        ? ownGuardian ? m.guardianName : holder || m.guardianName
+        : m.guardianName,
     });
     if (birthError) {
+      if (ownGuardian && isMinor(m.birthDate)) {
+        return { ok: false, error: `${m.fullName.trim()}: informe o nome completo do responsável legal.` };
+      }
       if (isMinor(m.birthDate) && !holder) {
         return {
           ok: false,
@@ -223,8 +231,6 @@ export function validateFamilyWizardMembers(
         decision: consent?.decision ?? "",
         termVersion: IMAGE_CONSENT_VERSION,
         actorRole: minor ? "responsavel" : "aluno",
-        actorName: minor ? consent?.actorName : m.fullName,
-        relationship: consent?.relationship,
         legalAuthorityConfirmed: consent?.legalAuthorityConfirmed === true,
       });
       if (consentError) return { ok: false, error: `${m.fullName.trim()}: ${consentError}` };
@@ -246,6 +252,7 @@ export function validateFamilyWizardMembers(
 export function buildFamilyWizardMemberPayload(
   members: FamilyWizardMemberDraft[],
   financialResponsibleName?: string | null,
+  options?: { ownGuardian?: boolean },
 ) {
   const holder = String(financialResponsibleName ?? "").trim();
   return members.map((m): {
@@ -285,7 +292,9 @@ export function buildFamilyWizardMemberPayload(
     const minor = isMinor(m.birthDate);
     const consent = m.imageConsent;
     const guardianName = minor
-      ? consent?.actorName.trim() || holder || null
+      ? options?.ownGuardian
+        ? m.guardianName.trim() || null
+        : consent?.actorName.trim() || holder || null
       : null;
     return {
       full_name: m.fullName.trim(),
@@ -302,10 +311,14 @@ export function buildFamilyWizardMemberPayload(
               read_confirmed: consent.readConfirmed,
               decision: consent.decision,
               term_version: IMAGE_CONSENT_VERSION,
-              actor_name: minor ? consent.actorName.trim() : m.fullName.trim(),
+              actor_name: minor
+                ? options?.ownGuardian ? m.guardianName.trim() : consent.actorName.trim()
+                : m.fullName.trim(),
               actor_role: minor ? "responsavel" : "aluno",
-              relationship: consent.relationship.trim() || null,
-              document: consent.document || null,
+              relationship: options?.ownGuardian
+                ? (minor ? "responsável legal" : null)
+                : consent.relationship.trim() || null,
+              document: options?.ownGuardian ? null : consent.document || null,
               contact: consent.contact.trim() || null,
               legal_authority_confirmed: minor ? consent.legalAuthorityConfirmed : false,
             },

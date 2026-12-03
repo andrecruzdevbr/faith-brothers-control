@@ -107,12 +107,8 @@ export function validateConsentSubmission(input: ConsentSubmissionInput): string
     if (!input.legalAuthorityConfirmed) {
       return "O responsável legal precisa declarar sua autoridade para esta decisão.";
     }
-    if (!input.actorName || input.actorName.trim().length < 3) {
-      return "Informe o nome completo de quem manifesta a decisão.";
-    }
-    if (!input.relationship || input.relationship.trim().length < 2) {
-      return "Informe o vínculo com o menor.";
-    }
+    // Nome e vínculo do responsável vêm do cadastro (nome completo obrigatório para menores)
+    // e não são solicitados novamente na autorização.
     return null;
   }
   if (input.actorRole !== "aluno") {

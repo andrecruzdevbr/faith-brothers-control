@@ -169,8 +169,10 @@ export function FamilyRegistrationWizard({
         setAcademies(list);
         if (lockedAcademyId) {
           setAcademyId(lockedAcademyId);
-        } else if (list.length === 1) {
-          setAcademyId(list[0].id);
+        } else {
+          // Vínculo automático com a Faith Brothers; o backend valida novamente.
+          const faith = list.find((a) => /faith/i.test(`${a.slug} ${a.name}`)) ?? (list.length === 1 ? list[0] : undefined);
+          if (faith) setAcademyId(faith.id);
         }
       }
       setLoadingAcademies(false);
@@ -309,6 +311,7 @@ export function FamilyRegistrationWizard({
       expectedPractitionerCount: adminCreated ? coveredPractitioners ?? undefined : undefined,
       requireFrequency: adminCreated,
       requireImageConsent: !adminCreated && collection.data === true,
+      requireOwnGuardian: !adminCreated,
     });
     if (check.ok === false) return check.error;
     return null;
@@ -319,6 +322,18 @@ export function FamilyRegistrationWizard({
     if (machinePlan && !paymentMethod) return "Selecione a forma de pagamento.";
     if (installmentPreview?.error) return installmentPreview.error;
     return null;
+  };
+
+  /** Responsáveis já informados neste cadastro, para reutilizar em outros menores. */
+  const knownGuardianNames = (excludeKey?: string): string[] => {
+    const names = [
+      !isMinor(birthDate || "2000-01-01") ? fullName.trim() : "",
+      showGuardian ? guardianName.trim() : "",
+      ...members
+        .filter((m) => m.key !== excludeKey && m.mode !== "link" && !!m.birthDate && isMinor(m.birthDate))
+        .map((m) => m.guardianName.trim()),
+    ];
+    return Array.from(new Set(names.filter((name) => name.length >= 3)));
   };
 
   const openNewMember = () => {
@@ -383,6 +398,7 @@ export function FamilyRegistrationWizard({
         financialResponsibleName: fullName,
         requireFrequency: adminCreated,
         requireImageConsent: !adminCreated && collection.data === true,
+        requireOwnGuardian: !adminCreated,
       });
       if (check.ok === false) {
         toast({ title: check.error, variant: "destructive" });
@@ -482,8 +498,6 @@ export function FamilyRegistrationWizard({
         decision: imageConsent.decision,
         termVersion: IMAGE_CONSENT_VERSION,
         actorRole: isMinor(birthDate) ? "responsavel" : "aluno",
-        actorName: imageConsent.actorName || fullName,
-        relationship: imageConsent.relationship,
         legalAuthorityConfirmed: imageConsent.legalAuthorityConfirmed,
       });
       if (consentError) {
@@ -506,7 +520,7 @@ export function FamilyRegistrationWizard({
           academy_id: academyId,
           plan_id: adminCreated ? planId : null,
           birth_date: birthDate,
-          guardian_name: guardianName.trim() || null,
+          guardian_name: isMinor(birthDate) ? guardianName.trim() || null : null,
           billing_tax_id: normalizeTaxId(billingTaxId),
           payment_method: adminCreated && machinePlan ? paymentMethod : null,
           installments: adminCreated && machinePlan ? resolvedInstallments : null,
@@ -518,7 +532,7 @@ export function FamilyRegistrationWizard({
           belt: responsibleTrains ? belt : null,
           degrees: responsibleTrains ? 0 : null,
           responsible_weekly_frequency: adminCreated && responsibleTrains ? trainingDays : null,
-          members: buildFamilyWizardMemberPayload(members, fullName).map((member) => {
+          members: buildFamilyWizardMemberPayload(members, fullName, { ownGuardian: !adminCreated }).map((member) => {
             if (collection.data === true && !adminCreated) return member;
             const { image_consent: _ignored, ...withoutConsent } = member;
             return withoutConsent;
@@ -528,11 +542,11 @@ export function FamilyRegistrationWizard({
               read_confirmed: true,
               decision: imageConsent.decision,
               term_version: IMAGE_CONSENT_VERSION,
-              actor_name: isMinor(birthDate) ? imageConsent.actorName.trim() : fullName.trim(),
+              actor_name: isMinor(birthDate) ? guardianName.trim() : fullName.trim(),
               actor_role: isMinor(birthDate) ? "responsavel" : "aluno",
-              relationship: imageConsent.relationship.trim() || null,
-              document: imageConsent.document || null,
-              contact: imageConsent.contact.trim() || normalizeWhatsapp(whatsapp),
+              relationship: isMinor(birthDate) ? "responsável legal" : null,
+              document: null,
+              contact: normalizeWhatsapp(whatsapp),
               legal_authority_confirmed: isMinor(birthDate) ? imageConsent.legalAuthorityConfirmed : false,
             },
           } : {}),
@@ -669,27 +683,6 @@ export function FamilyRegistrationWizard({
             O WhatsApp informado será o único número obrigatório da família (confirmação, contrato,
             cobranças e comunicações). O CPF/CNPJ de cobrança pertence somente ao responsável.
           </p>
-          {!adminCreated ? (
-            <div className="space-y-1.5">
-              <Label>Academia</Label>
-              <Select
-                value={academyId || undefined}
-                onValueChange={setAcademyId}
-                disabled={loadingAcademies || !!lockedAcademyId}
-              >
-                <SelectTrigger className="min-h-11">
-                  <SelectValue placeholder={loadingAcademies ? "Carregando..." : "Selecione"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {academies.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
           <div className="space-y-1.5">
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nome completo" />
           </div>
@@ -714,7 +707,7 @@ export function FamilyRegistrationWizard({
           </div>
           {showGuardian ? (
             <div className="space-y-1.5">
-              <Label>Nome do responsável legal *</Label>
+              <Label>Nome completo do responsável legal *</Label>
               <Input value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
             </div>
           ) : null}
@@ -813,12 +806,6 @@ export function FamilyRegistrationWizard({
               </SelectContent>
             </Select>
           </div>
-
-          {!adminCreated ? (
-            <p className="rounded-xl border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">
-              O plano familiar, a frequência semanal e a forma de pagamento serão definidos pela administração depois do cadastro. Nenhum valor comercial é escolhido nesta etapa.
-            </p>
-          ) : null}
 
           {!adminCreated ? null : selectedPlan && familyModel != null && familyDays != null ? (
             <div className="rounded-xl border border-border p-4 space-y-2">
@@ -1111,10 +1098,36 @@ export function FamilyRegistrationWizard({
                     />
                   </div>
                   {draftMember.birthDate && isMinor(draftMember.birthDate) ? (
-                    <p className="text-xs text-muted-foreground rounded-md border border-border bg-secondary/40 p-2">
-                      Responsável legal: <span className="font-medium">{fullName.trim() || "—"}</span>
-                      {" "}(o responsável financeiro deste cadastro).
-                    </p>
+                    adminCreated ? (
+                      <p className="text-xs text-muted-foreground rounded-md border border-border bg-secondary/40 p-2">
+                        Responsável legal: <span className="font-medium">{fullName.trim() || "—"}</span>
+                        {" "}(o responsável financeiro deste cadastro).
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label>Nome completo do responsável legal *</Label>
+                        <Input
+                          autoComplete="name"
+                          value={draftMember.guardianName}
+                          onChange={(e) => setDraftMember((d) => ({ ...d, guardianName: e.target.value }))}
+                        />
+                        {knownGuardianNames(draftMember.key).length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {knownGuardianNames(draftMember.key).map((name) => (
+                              <Button
+                                key={name}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setDraftMember((d) => ({ ...d, guardianName: name }))}
+                              >
+                                Usar {name}
+                              </Button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    )
                   ) : null}
                   {sportsFields("new", draftMember, (patch) =>
                     setDraftMember((d) => ({ ...d, ...patch })),
@@ -1145,11 +1158,12 @@ export function FamilyRegistrationWizard({
                       rows={2}
                     />
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    WhatsApp e CPF/CNPJ de cobrança ficam com o responsável financeiro.
-                    A autorização de imagem é individual e não vale para os demais integrantes.
-                  </p>
-                  {!adminCreated && collection.data === true ? (
+                  {adminCreated ? (
+                    <p className="text-xs text-muted-foreground">
+                      WhatsApp e CPF/CNPJ de cobrança ficam com o responsável financeiro.
+                    </p>
+                  ) : null}
+                  {!adminCreated && collection.data === true && !!draftMember.birthDate ? (
                     <ImageConsentFields
                       birthDate={draftMember.birthDate}
                       value={draftMember.imageConsent ?? emptyImageConsentForm()}
@@ -1181,11 +1195,6 @@ export function FamilyRegistrationWizard({
 
       {step === 3 ? (
         <div className="space-y-3">
-          {!adminCreated ? (
-            <p className="text-sm text-muted-foreground">
-              A forma de pagamento e as parcelas serão definidas pela administração. Nenhum pagamento é gerado neste cadastro.
-            </p>
-          ) : null}
           {adminCreated ? (
           <>
           <p className="text-xs text-muted-foreground">
@@ -1276,10 +1285,12 @@ export function FamilyRegistrationWizard({
           <p>
             <span className="text-muted-foreground">WhatsApp:</span> {whatsapp}
           </p>
+          {adminCreated ? (
           <p>
             <span className="text-muted-foreground">Plano:</span>{" "}
-            {adminCreated ? (selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—") : "A definir pela administração"}
+            {selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—"}
           </p>
+          ) : null}
           {adminCreated ? (
           <>
           <p className="text-xs text-muted-foreground">
@@ -1296,11 +1307,7 @@ export function FamilyRegistrationWizard({
             {paymentMethod === "cartao_credito" ? installments : "1"}
           </p>
           </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Frequência, vigência, valor e pagamento não são escolhidos neste cadastro.
-            </p>
-          )}
+          ) : null}
           <div>
             <p className="text-muted-foreground mb-1">
               Praticantes ({practitionerCount}) — cada um será um aluno individual
@@ -1328,11 +1335,7 @@ export function FamilyRegistrationWizard({
             <span className="text-muted-foreground">Valor total do contrato:</span>{" "}
             {formatCurrency(totalAmount)}
           </p>
-          ) : (
-          <p className="text-xs text-muted-foreground">
-            Cada adulto registra a própria autorização de imagem. Para menor, a manifestação é do responsável legal identificado naquele integrante.
-          </p>
-          )}
+          ) : null}
           {adminCreated ? (
           <p className="text-xs text-muted-foreground">
             O valor não é multiplicado pela quantidade de integrantes.

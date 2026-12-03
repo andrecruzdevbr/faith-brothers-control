@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ImageConsentFields, emptyImageConsentForm } from "@/components/ImageConsentFields";
 import { callEdgeFunction } from "@/lib/api";
 import { IMAGE_CONSENT_VERSION, validateConsentSubmission } from "@/lib/image-consent";
@@ -39,6 +41,14 @@ export default function AutorizacaoImagem() {
     });
     if (!birthDate) {
       setError("Informe a data de nascimento do aluno.");
+      return;
+    }
+    if (minor && form.actorName.trim().length < 3) {
+      setError("Informe o nome completo do responsável legal.");
+      return;
+    }
+    if (minor && form.relationship.trim().length < 2) {
+      setError("Informe o vínculo com o menor.");
       return;
     }
     if (message) {
@@ -89,6 +99,18 @@ export default function AutorizacaoImagem() {
               onChange={(event) => setBirthDate(event.target.value)}
             />
           </label>
+          {birthDate && minor ? (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="link-actor-name">Nome completo do responsável legal *</Label>
+                <Input id="link-actor-name" value={form.actorName} onChange={(e) => setForm({ ...form, actorName: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="link-relationship">Vínculo com o menor *</Label>
+                <Input id="link-relationship" placeholder="Pai, mãe ou responsável legal" value={form.relationship} onChange={(e) => setForm({ ...form, relationship: e.target.value })} />
+              </div>
+            </div>
+          ) : null}
           {birthDate ? <ImageConsentFields birthDate={birthDate} value={form} onChange={setForm} error={error} /> : null}
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
           <Button type="button" className="min-h-11" onClick={() => void submit()} disabled={submitting || token.length < 32}>

@@ -51,7 +51,7 @@ const signupSchema = z
       }),
     birthDate: z.string().min(1, "Informe a data de nascimento."),
     guardianName: z.string().trim().max(120).optional().or(z.literal("")),
-    academyId: z.string().uuid("Selecione uma academia"),
+    academyId: z.string().uuid("Cadastro indisponível no momento. Recarregue a página."),
     billingTaxId: z.string().trim().optional().or(z.literal("")),
     belt: z.string().optional(),
     password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres").max(100),
@@ -153,11 +153,12 @@ const Cadastro = () => {
     }
   }, [loadingAcademies, familyPlansAvailable, contractType, form]);
 
+  // Vínculo automático com a Faith Brothers; o backend valida novamente.
   useEffect(() => {
-    if (loadingAcademies || academies.length !== 1) return;
-    const only = academies[0];
-    if (!selectedAcademyId && only?.id) {
-      form.setValue("academyId", only.id);
+    if (loadingAcademies) return;
+    const faith = academies.find((a) => /faith/i.test(`${a.slug} ${a.name}`)) ?? (academies.length === 1 ? academies[0] : undefined);
+    if (faith?.id && selectedAcademyId !== faith.id) {
+      form.setValue("academyId", faith.id);
     }
   }, [loadingAcademies, academies, selectedAcademyId, form]);
 
@@ -186,8 +187,6 @@ const Cadastro = () => {
       decision: consent.decision,
       termVersion: IMAGE_CONSENT_VERSION,
       actorRole: isMinor(values.birthDate) ? "responsavel" : "aluno",
-      actorName: isMinor(values.birthDate) ? consent.actorName || values.guardianName : values.fullName,
-      relationship: consent.relationship,
       legalAuthorityConfirmed: consent.legalAuthorityConfirmed,
     }) : null;
     if (consentIssue) {
@@ -211,7 +210,7 @@ const Cadastro = () => {
           billing_tax_id: values.billingTaxId ? normalizeTaxId(values.billingTaxId) : null,
           plan_id: null,
           birth_date: values.birthDate,
-          guardian_name: values.guardianName?.trim() || null,
+          guardian_name: isMinor(values.birthDate) ? values.guardianName?.trim() || null : null,
           payment_method: null,
           installments: null,
           registration_audience: null,
@@ -221,11 +220,11 @@ const Cadastro = () => {
             read_confirmed: true,
             decision: consent.decision,
             term_version: IMAGE_CONSENT_VERSION,
-            actor_name: isMinor(values.birthDate) ? consent.actorName.trim() : values.fullName.trim(),
+            actor_name: isMinor(values.birthDate) ? (values.guardianName ?? "").trim() : values.fullName.trim(),
             actor_role: isMinor(values.birthDate) ? "responsavel" : "aluno",
-            relationship: consent.relationship.trim() || null,
-            document: consent.document || null,
-            contact: consent.contact.trim() || values.whatsapp,
+            relationship: isMinor(values.birthDate) ? "responsável legal" : null,
+            document: null,
+            contact: values.whatsapp,
             legal_authority_confirmed: isMinor(values.birthDate) ? consent.legalAuthorityConfirmed : false,
           } } : {}),
         },
@@ -352,29 +351,21 @@ const Cadastro = () => {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="guardianName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Nome do responsável
-                      {showGuardianRequired ? " *" : " (se menor de idade)"}
-                    </FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder={
-                          showGuardianRequired
-                            ? "Obrigatório para menores de 18 anos"
-                            : "Opcional para maiores de idade"
-                        }
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {showGuardianRequired ? (
+                <FormField
+                  control={form.control}
+                  name="guardianName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nome completo do responsável legal *</FormLabel>
+                      <FormControl>
+                        <Input autoComplete="name" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
 
               <FormField
                 control={form.control}
@@ -404,41 +395,8 @@ const Cadastro = () => {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="academyId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Academia</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      value={field.value || undefined}
-                      disabled={loadingAcademies}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={loadingAcademies ? "Carregando..." : "Selecione a academia"} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {academies.map((academy) => (
-                          <SelectItem key={academy.id} value={academy.id}>
-                            {academy.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <p className="rounded-xl border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">
-                Plano, frequência, vigência e pagamento não são escolhidos neste cadastro. A administração define as condições depois da análise.
-              </p>
-
               {collection.isError ? <p role="alert">Não foi possível verificar a configuração de autorização de imagem. Recarregue a página.</p> : null}
-              {collection.data === true ? <ImageConsentFields
+              {collection.data === true && !!birthDateWatch ? <ImageConsentFields
                 birthDate={birthDateWatch}
                 value={consent}
                 onChange={setConsent}
