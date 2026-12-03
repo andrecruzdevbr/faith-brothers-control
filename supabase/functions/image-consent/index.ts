@@ -15,6 +15,20 @@ Deno.serve(async (req) => {
       });
     }
     const supabase = createServiceClient();
+    const { data: collectionEnabled, error: settingsError } = await supabase.rpc(
+      "image_consent_invite_collection_enabled", { _token: token },
+    );
+    if (settingsError || typeof collectionEnabled !== "boolean") {
+      return new Response(JSON.stringify({ error: "Não foi possível verificar a configuração. Tente novamente." }), {
+        status: 503, headers,
+      });
+    }
+    if (!collectionEnabled) {
+      return new Response(JSON.stringify({ error: "Link indisponível ou coleta de imagem desativada." }), {
+        status: 403, headers,
+      });
+    }
+    // Database triggers remain authoritative if the setting changes after this check.
     const { data, error } = await supabase.rpc("consume_image_consent_invite", {
       _token: token,
       _decision: String(body.decision ?? ""),

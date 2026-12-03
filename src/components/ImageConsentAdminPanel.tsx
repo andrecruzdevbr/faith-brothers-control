@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,11 +48,13 @@ type EventRow = {
 
 type Props = {
   open: boolean;
+  academyId?: string | null;
   student: { id: string; full_name: string; birth_date?: string | null; guardian_name?: string | null } | null;
   onOpenChange: (open: boolean) => void;
 };
 
-export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
+export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange }: Props) {
+  const collection = useImageConsentCollection(academyId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const studentId = student?.id ?? "";
@@ -144,6 +147,8 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
             ) : (
               <p>SEM REGISTRO DE AUTORIZAÇÃO. Nenhuma decisão foi presumida.</p>
             )}
+            {collection.data === false ? <p>Coleta de novas manifestações desativada.</p> : null}
+            {collection.isError ? <p role="alert">Não foi possível verificar a configuração de autorização de imagem.</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -173,6 +178,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
               <Button
                 type="button"
                 variant="outline"
+                disabled={collection.data !== true || collection.isError}
                 onClick={() => void run("Solicitação registrada", async () => {
                   const { data: token, error } = await (supabase as unknown as {
                     rpc: (fn: string, args: Record<string, string>) => Promise<{ data: string | null; error: { message: string } | null }>;

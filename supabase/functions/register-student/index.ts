@@ -469,10 +469,21 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Query the server-side setting; failure is not equivalent to disabled.
+    const consentSettingsClient = createServiceClient();
+    const { data: consentCollectionEnabled, error: consentSettingsError } = await consentSettingsClient.rpc(
+      "image_consent_collection_enabled", { _academy_id: academyId },
+    );
+    if (consentSettingsError || typeof consentCollectionEnabled !== "boolean") {
+      return new Response(JSON.stringify({ error: "Não foi possível consultar a configuração de imagem. Tente novamente." }), {
+        status: 503, headers,
+      });
+    }
+
     const imageConsent = body.image_consent && typeof body.image_consent === "object"
       ? body.image_consent as Record<string, unknown>
       : null;
-    if (publicSignup && (!isFamilyWizard || responsibleTrains)) {
+    if (publicSignup && consentCollectionEnabled && (!isFamilyWizard || responsibleTrains)) {
       const decision = String(imageConsent?.decision ?? "");
       const minor = isMinor(birthDate);
       if (imageConsent?.read_confirmed !== true) {
@@ -507,7 +518,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (publicSignup && isFamilyWizard) {
+    if (publicSignup && consentCollectionEnabled && isFamilyWizard) {
       for (const member of wizardMembers) {
         if (member.existing_student_id) continue;
         const consent = member.image_consent;
@@ -765,7 +776,7 @@ Deno.serve(async (req) => {
               : null,
             _responsible_trains: responsibleTrains,
             _members: wizardMembers,
-            _require_image_consent: publicSignup,
+            _require_image_consent: publicSignup && consentCollectionEnabled,
             _image_decision: imageConsent ? String(imageConsent.decision ?? "") : null,
             _image_read_confirmed: imageConsent?.read_confirmed === true,
             _image_actor_name: imageConsent ? String(imageConsent.actor_name ?? "") : null,
@@ -882,7 +893,7 @@ Deno.serve(async (req) => {
           _financial_responsible_email: financialResponsibleEmail,
           _registration_audience: publicSignup ? null : (isVeteran ? "veterano" : registrationAudience),
           _requested_training_days: isVeteran ? requestedTrainingDays : null,
-          _require_image_consent: publicSignup,
+          _require_image_consent: publicSignup && consentCollectionEnabled,
           _image_decision: imageConsent ? String(imageConsent.decision ?? "") : null,
           _image_read_confirmed: imageConsent?.read_confirmed === true,
           _image_actor_name: imageConsent ? String(imageConsent.actor_name ?? "") : null,

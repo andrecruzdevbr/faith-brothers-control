@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -123,6 +124,7 @@ const Cadastro = () => {
   });
 
   const selectedAcademyId = form.watch("academyId");
+  const collection = useImageConsentCollection(selectedAcademyId);
   const birthDateWatch = form.watch("birthDate");
   const contractType = form.watch("contractType");
   const showGuardianRequired = !!birthDateWatch && isMinor(birthDateWatch);
@@ -174,7 +176,11 @@ const Cadastro = () => {
       form.setError("billingTaxId", { message: "CPF (11 dígitos) ou CNPJ (14 dígitos) inválido" });
       return;
     }
-    const consentIssue = validateConsentSubmission({
+    if (collection.data === undefined || collection.isError) {
+      setConsentError("Não foi possível verificar a configuração de autorização de imagem. Tente novamente.");
+      return;
+    }
+    const consentIssue = collection.data ? validateConsentSubmission({
       birthDate: values.birthDate,
       readConfirmed: consent.readConfirmed,
       decision: consent.decision,
@@ -183,7 +189,7 @@ const Cadastro = () => {
       actorName: isMinor(values.birthDate) ? consent.actorName || values.guardianName : values.fullName,
       relationship: consent.relationship,
       legalAuthorityConfirmed: consent.legalAuthorityConfirmed,
-    });
+    }) : null;
     if (consentIssue) {
       setConsentError(consentIssue);
       return;
@@ -211,7 +217,7 @@ const Cadastro = () => {
           registration_audience: null,
           requested_training_days: null,
           contract_type: "individual",
-          image_consent: {
+          ...(collection.data ? { image_consent: {
             read_confirmed: true,
             decision: consent.decision,
             term_version: IMAGE_CONSENT_VERSION,
@@ -221,7 +227,7 @@ const Cadastro = () => {
             document: consent.document || null,
             contact: consent.contact.trim() || values.whatsapp,
             legal_authority_confirmed: isMinor(values.birthDate) ? consent.legalAuthorityConfirmed : false,
-          },
+          } } : {}),
         },
         { requireAuth: false },
       );
@@ -244,7 +250,7 @@ const Cadastro = () => {
     }
   };
 
-  const submitDisabled = submitting || loadingAcademies;
+  const submitDisabled = submitting || loadingAcademies || !selectedAcademyId || collection.isPending || collection.isError;
 
   return (
     <div className="min-h-dvh bg-background flex items-center justify-center px-4 py-6 sm:py-10">
@@ -431,12 +437,13 @@ const Cadastro = () => {
                 Plano, frequência, vigência e pagamento não são escolhidos neste cadastro. A administração define as condições depois da análise.
               </p>
 
-              <ImageConsentFields
+              {collection.isError ? <p role="alert">Não foi possível verificar a configuração de autorização de imagem. Recarregue a página.</p> : null}
+              {collection.data === true ? <ImageConsentFields
                 birthDate={birthDateWatch}
                 value={consent}
                 onChange={setConsent}
                 error={consentError}
-              />
+              /> : null}
 
 
               <FormField

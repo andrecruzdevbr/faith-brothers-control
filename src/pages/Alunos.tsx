@@ -1005,6 +1005,7 @@ const Alunos = () => {
       </Dialog>
 
       <ImageConsentAdminPanel
+        academyId={academyId}
         open={!!consentStudent}
         student={consentStudent}
         onOpenChange={(open) => {

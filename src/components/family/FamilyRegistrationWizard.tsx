@@ -52,6 +52,7 @@ import {
   type FamilyWizardMemberDraft,
 } from "@/lib/family-wizard";
 import { supabase } from "@/integrations/supabase/client";
+import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 
 type AcademyOption = {
   id: string;
@@ -117,6 +118,7 @@ export function FamilyRegistrationWizard({
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [academyId, setAcademyId] = useState(lockedAcademyId ?? "");
+  const collection = useImageConsentCollection(academyId);
   const [planId, setPlanId] = useState("");
   const [familyModel, setFamilyModel] = useState<FamilyPlanModel | null>(null);
   const [familyDays, setFamilyDays] = useState<(typeof TRAINING_DAY_OPTIONS)[number] | null>(null);
@@ -306,7 +308,7 @@ export function FamilyRegistrationWizard({
       financialResponsibleName: fullName,
       expectedPractitionerCount: adminCreated ? coveredPractitioners ?? undefined : undefined,
       requireFrequency: adminCreated,
-      requireImageConsent: !adminCreated,
+      requireImageConsent: !adminCreated && collection.data === true,
     });
     if (check.ok === false) return check.error;
     return null;
@@ -380,7 +382,7 @@ export function FamilyRegistrationWizard({
         responsibleTrains: true,
         financialResponsibleName: fullName,
         requireFrequency: adminCreated,
-        requireImageConsent: !adminCreated,
+        requireImageConsent: !adminCreated && collection.data === true,
       });
       if (check.ok === false) {
         toast({ title: check.error, variant: "destructive" });
@@ -429,6 +431,10 @@ export function FamilyRegistrationWizard({
   };
 
   const submit = async () => {
+    if (!adminCreated && (collection.data === undefined || collection.isError)) {
+      toast({ title: "Não foi possível verificar a configuração de autorização de imagem.", variant: "destructive" });
+      return;
+    }
     const err1 = validateStepResponsible();
     if (err1) {
       toast({ title: err1, variant: "destructive" });
@@ -469,7 +475,7 @@ export function FamilyRegistrationWizard({
       resolvedInstallments = resolved.installments;
     }
 
-    if (!adminCreated) {
+    if (!adminCreated && responsibleTrains && collection.data === true) {
       const consentError = validateConsentSubmission({
         birthDate,
         readConfirmed: imageConsent.readConfirmed,
@@ -512,8 +518,12 @@ export function FamilyRegistrationWizard({
           belt: responsibleTrains ? belt : null,
           degrees: responsibleTrains ? 0 : null,
           responsible_weekly_frequency: adminCreated && responsibleTrains ? trainingDays : null,
-          members: buildFamilyWizardMemberPayload(members, fullName),
-          ...(adminCreated ? {} : {
+          members: buildFamilyWizardMemberPayload(members, fullName).map((member) => {
+            if (collection.data === true && !adminCreated) return member;
+            const { image_consent: _ignored, ...withoutConsent } = member;
+            return withoutConsent;
+          }),
+          ...(!adminCreated && responsibleTrains && collection.data === true ? {
             image_consent: {
               read_confirmed: true,
               decision: imageConsent.decision,
@@ -525,7 +535,7 @@ export function FamilyRegistrationWizard({
               contact: imageConsent.contact.trim() || normalizeWhatsapp(whatsapp),
               legal_authority_confirmed: isMinor(birthDate) ? imageConsent.legalAuthorityConfirmed : false,
             },
-          }),
+          } : {}),
         },
         { requireAuth: adminCreated },
       );
@@ -1139,7 +1149,7 @@ export function FamilyRegistrationWizard({
                     WhatsApp e CPF/CNPJ de cobrança ficam com o responsável financeiro.
                     A autorização de imagem é individual e não vale para os demais integrantes.
                   </p>
-                  {!adminCreated ? (
+                  {!adminCreated && collection.data === true ? (
                     <ImageConsentFields
                       birthDate={draftMember.birthDate}
                       value={draftMember.imageConsent ?? emptyImageConsentForm()}
@@ -1249,7 +1259,8 @@ export function FamilyRegistrationWizard({
       {step === 4 ? (
         <div className="space-y-3 text-sm">
           <p className="font-medium text-base">Resumo do cadastro familiar</p>
-          {!adminCreated ? (
+          {!adminCreated && collection.isError ? <p role="alert">Não foi possível verificar a configuração de autorização de imagem. Recarregue a página.</p> : null}
+          {!adminCreated && responsibleTrains && collection.data === true ? (
             <ImageConsentFields birthDate={birthDate} value={imageConsent} onChange={setImageConsent} />
           ) : null}
           <p>
@@ -1350,7 +1361,7 @@ export function FamilyRegistrationWizard({
           <Button
             type="button"
             className="flex-1 gradient-primary text-primary-foreground"
-            disabled={submitting}
+            disabled={submitting || (!adminCreated && (!academyId || collection.isPending || collection.isError))}
             onClick={() => void submit()}
           >
             {submitting ? "Enviando..." : "Finalizar cadastro"}

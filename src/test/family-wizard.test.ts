@@ -13,6 +13,18 @@ import {
 } from "@/lib/family-wizard";
 
 describe("family registration v2", () => {
+  it("permite dependente sem manifestação quando a coleta está desativada", () => {
+    const member = {
+      ...createEmptyMemberDraft(3),
+      fullName: "Filho Teste",
+      birthDate: "2012-05-01",
+      belt: "Cinza",
+      relationship: "filho",
+    };
+    const common = { responsibleTrains: false, financialResponsibleName: "Responsável Teste" };
+    expect(validateFamilyWizardMembers([member], { ...common, requireImageConsent: false }).ok).toBe(true);
+    expect(validateFamilyWizardMembers([member], { ...common, requireImageConsent: true }).ok).toBe(false);
+  });
   it("requires at least one member when responsible trains unless Family 1 covers only the holder", () => {
     expect(validateFamilyWizardMembers([], { responsibleTrains: true }).ok).toBe(false);
     expect(

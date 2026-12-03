@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -12,9 +13,10 @@ import {
 } from "@/lib/image-consent";
 import { isMinor } from "@/lib/student-age";
 
-type Props = { studentId: string; birthDate?: string | null; studentName?: string | null };
+type Props = { academyId?: string | null; studentId: string; birthDate?: string | null; studentName?: string | null };
 
-export function StudentImageConsentCard({ studentId, birthDate, studentName }: Props) {
+export function StudentImageConsentCard({ academyId, studentId, birthDate, studentName }: Props) {
+  const collection = useImageConsentCollection(academyId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(emptyImageConsentForm);
@@ -74,6 +76,7 @@ export function StudentImageConsentCard({ studentId, birthDate, studentName }: P
   const display = consentDisplayStatus({ latest: consentState ?? null, birthDate });
 
   const save = async () => {
+    if (collection.data !== true || collection.isError) return;
     const error = validateConsentSubmission({
       birthDate: birthDate ?? "",
       readConfirmed: form.readConfirmed,
@@ -120,7 +123,9 @@ export function StudentImageConsentCard({ studentId, birthDate, studentName }: P
         </p>
         {display.conservativeReason ? <p className="mt-1 text-xs text-muted-foreground">{display.conservativeReason}</p> : null}
       </div>
-      {minor ? (
+      {collection.data !== true || collection.isError ? (
+        <p className="text-sm">{collection.isError || !academyId ? "Não foi possível verificar a configuração de autorização de imagem." : collection.isPending ? "Verificando disponibilidade..." : "Coleta de novas manifestações desativada. O histórico permanece preservado."}</p>
+      ) : minor ? (
         <p className="text-sm">A atualização da autorização de um menor é feita pelo responsável legal, por link individual enviado pela administração.</p>
       ) : (
         <>

@@ -16,6 +16,7 @@ const MeuPerfil = () => {
   const { user, isAluno } = useAuth();
   const { toast } = useToast();
   const [studentId, setStudentId] = useState<string | null>(null);
+  const [academyId, setAcademyId] = useState<string | null>(null);
   const [birthDate, setBirthDate] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -26,11 +27,12 @@ const MeuPerfil = () => {
     if (!isAluno || !user?.id) return;
     void supabase
       .from("students")
-      .select("id, birth_date")
+      .select("id, birth_date, academy_id")
       .eq("profile_user_id", user.id)
       .maybeSingle()
       .then(({ data }) => {
         setStudentId(data?.id ?? null);
+        setAcademyId(data?.academy_id ?? null);
         setBirthDate(data?.birth_date ?? null);
       });
   }, [isAluno, user?.id]);
@@ -124,6 +126,7 @@ const MeuPerfil = () => {
           <StudentContractOverview studentId={studentId} />
           <StudentImageConsentCard
             studentId={studentId}
+            academyId={academyId}
             birthDate={birthDate}
             studentName={user?.nome}
           />

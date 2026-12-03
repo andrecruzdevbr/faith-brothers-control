@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ImageConsentFields, emptyImageConsentForm } from "@/components/ImageConsentFields";
@@ -7,6 +8,7 @@ import { IMAGE_CONSENT_VERSION, validateConsentSubmission } from "@/lib/image-co
 
 export default function AutorizacaoImagem() {
   const { token = "" } = useParams();
+  const collection = useImageConsentCollection(null, token);
   const [birthDate, setBirthDate] = useState("");
   const [form, setForm] = useState(emptyImageConsentForm);
   const [submitting, setSubmitting] = useState(false);
@@ -24,6 +26,7 @@ export default function AutorizacaoImagem() {
   }, [birthDate]);
 
   const submit = async () => {
+    if (collection.data !== true || collection.isError) return;
     const message = validateConsentSubmission({
       birthDate,
       readConfirmed: form.readConfirmed,
@@ -73,6 +76,8 @@ export default function AutorizacaoImagem() {
       </p>
       {done ? (
         <p className="mt-6 text-sm">Sua decisão foi registrada. A administração poderá conferir o comprovante.</p>
+      ) : collection.data !== true || collection.isError ? (
+        <p className="mt-6 text-sm" role="status">{collection.isPending ? "Verificando disponibilidade..." : "Esta solicitação não está disponível no momento."}</p>
       ) : (
         <div className="mt-6 space-y-4">
           <label className="block text-sm">
