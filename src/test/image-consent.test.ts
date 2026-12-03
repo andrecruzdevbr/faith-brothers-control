@@ -114,6 +114,7 @@ describe("image consent", () => {
     });
     const text = new TextDecoder().decode(bytes);
     expect(text.startsWith("%PDF-1.4")).toBe(true);
+    expect(text).toContain("/Encoding /WinAnsiEncoding");
     expect(text).toContain("Ana Souza");
     expect(text).toContain(hash);
   });

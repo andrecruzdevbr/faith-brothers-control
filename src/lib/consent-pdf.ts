@@ -30,6 +30,7 @@ function winAnsi(text: string): string {
     "Ú": "\\332",
     "Ç": "\\307",
     "º": "\\272", "ª": "\\252",
+    "—": "-", "–": "-",
   };
   let out = "";
   for (const char of text) {
@@ -104,7 +105,7 @@ export function buildConsentPdf(input: ConsentReceiptInput): Uint8Array {
     "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n",
     "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
     `4 0 obj << /Length ${stream.length} >> stream\n${stream}endstream endobj\n`,
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj\n",
   ];
 
   let pdf = "%PDF-1.4\n";
