@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8").replace(/\r\n/g, "\n");
 const migration = read("supabase/migrations/20261203100000_image_consent_collection_control.sql");
 const edge = read("supabase/functions/register-student/index.ts");
 const previous = read("supabase/migrations/20261202180100_apply_admin_commercial_approval.sql");
