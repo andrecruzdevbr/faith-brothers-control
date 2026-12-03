@@ -1,14 +1,14 @@
 # Preparação de publicação
 
 Este procedimento prepara a publicação. Ele não autoriza executá-la.
-Produção continua em `wojqjxtaqjasnfhbotxi` e https://faith-brothers-control.vercel.app.
-Homologação, quando autenticada, é somente `apbksfaztfkxshxffpik`.
+Produção continua intocada em `wojqjxtaqjasnfhbotxi` e https://faith-brothers-control.vercel.app.
+Homologação verificada e com chaves modernas ativas é somente `apbksfaztfkxshxffpik`.
 
 ## Antes de qualquer escrita
 
-1. Confirmar o projeto Supabase pelo ref, não pelo nome exibido sozinho.
-2. Confirmar Asaas sandbox, WhatsApp desligado ou isolado e crons sem efeito real.
-3. Não usar aluno real, não gerar cobrança real e não enviar mensagem real.
+1. Confirmar o projeto Supabase pelo ref (`wojqjxtaqjasnfhbotxi`), nunca pelo nome exibido sozinho.
+2. Confirmar Asaas, WhatsApp e crons conforme política do ambiente de produção.
+3. Não usar dados fictícios de homologação em produção.
 
 ## Backup
 
@@ -30,8 +30,6 @@ Homologação `apbksfaztfkxshxffpik` já recebeu e tem no histórico, nesta orde
 - `20261202180600_cast_in_person_billing_status.sql`
 - `20261202180700_image_consent_recorded_seq.sql`
 
-`20261202180600` corrige a inserção da mensalidade presencial: o `CASE` era `text` e a coluna `billings.status` é o enum `billing_status`. O corpo foi executado em homologação depois que o teste integrado mostrou a falha, e a versão foi registrada no histórico. `20261202180700` acrescenta `recorded_seq` e faz a manifestação vigente seguir essa sequência. Nenhuma dessas migrações foi aplicada em produção.
-
 Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
 
 1. No projeto de produção, aplicar somente as migrações que ainda não constam de `supabase_migrations.schema_migrations`, nesta ordem:
@@ -44,11 +42,12 @@ Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
    - `20261202180600_cast_in_person_billing_status.sql`
    - `20261202180700_image_consent_recorded_seq.sql`
 2. Não reexecutar o histórico anterior com `supabase db push` cego. O arquivo `20260729210000_clear_debora_old_asaas_customer_id.sql` foi ajustado depois de já ter rodado em produção e em homologação: em banco vazio ele apenas registra aviso. Se a comparação de checksum apontar esse arquivo, registrar o novo checksum com `migration repair` sem reexecutá-lo.
-3. Publicar `register-student`, `generate-monthly-billings` e `image-consent` no mesmo projeto em que as migrações foram aplicadas. Não republicar `send-whatsapp` nem `process-whatsapp-queue`.
-4. Publicar o frontend somente quando as variáveis públicas apontarem para esse projeto.
-5. Smoke test com usuário fictício: login, cadastro pendente, aprovação comercial e consulta financeira. Não marcar pagamento como confirmado e não gerar cobrança real nesse teste.
-
-`20261202180300` restringe `image_consent_display_status` e já está registrada em homologação. Reexecutar o arquivo só substitui a função. Produção não recebeu essa alteração. `20261202180600` só substitui a função de abertura da mensalidade presencial. `20261202180700` acrescenta `recorded_seq` e faz a manifestação vigente seguir essa sequência, sem apagar autorizações já gravadas. As três precisam entrar nessa ordem.
+3. **Compatibilidade de chaves e Edge Functions na transição**:
+   - Os helpers compartilhados `supabase/functions/_shared/api-keys.ts` e `supabase/functions/_shared/supabase.ts` suportam tanto as chaves modernas (`SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_SECRET_KEYS`, `VITE_SUPABASE_PUBLISHABLE_KEY`) quanto o fallback legado (`SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_ANON_KEY`) enquanto houver migração gradual.
+   - Publicar `register-student`, `generate-monthly-billings` e `image-consent` no mesmo projeto em que as migrações foram aplicadas (e demais Edge Functions somente se incluir o pacote compartilhado atualizado). Não alterar `WHATSAPP_SEND_ENABLED` sem autorização expressa.
+   - Se decidir migrar as chaves de produção (`wojqjxtaqjasnfhbotxi`) no futuro, executar primeiro uma ordem específica e autorizada (criar `publishable`/`secret`, configurar `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS` e `VITE_SUPABASE_PUBLISHABLE_KEY` na Vercel Production, republicar Edge Functions e frontend, validar, migrar para assinatura JWT assimétrica ES256 e só então desativar chaves legadas e revogar JWT secret legado). Não desativar chaves legadas de produção antes dessa migração explícita.
+4. Publicar o frontend de produção somente quando as variáveis públicas de `Production` na Vercel apontarem exclusivamente para `wojqjxtaqjasnfhbotxi`.
+5. Smoke test controlado após publicação: login administrativo, consulta de aluno, aprovação e consulta financeira sem gerar cobrança ou disparo real indevido.
 
 ## Restauração
 
@@ -58,20 +57,20 @@ Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
 
 ## Monitoramento
 
-Depois da publicação, acompanhar o deployment, o login de um usuário fictício e a ausência de cobrança ou mensagem nova. Interromper ao primeiro sinal da lista abaixo. Não há cron novo nesta versão: os workflows existentes continuam recusando o projeto de homologação.
+Depois da publicação, acompanhar o deployment, o login administrativo/aluno e a ausência de cobrança ou mensagem indevida. Interromper ao primeiro sinal da lista abaixo.
 
 ## Interromper se
 
 - O ref do projeto não for o esperado.
 - O backup não estiver verificável.
-- Uma cobrança ou mensagem sair para destinatário real.
+- Uma cobrança ou mensagem sair para destinatário real sem origem válida.
 - Um contrato já formalizado mudar de valor.
 - A aprovação criar contrato ou cobrança duplicados.
 
 ## Rollback sem apagar dados
 
-1. Reverter o frontend para o deployment anterior.
+1. Reverter o frontend para o deployment anterior na Vercel.
 2. Manter tabelas, colunas, contratos, pagamentos e o histórico de autorizações.
 3. Não executar `DROP` de colunas, termos, consentimentos ou cobranças.
-4. Se uma função nova precisar sair de uso, publicar novamente a função anterior. Os registros gravados permanecem.
+4. Se uma Edge Function precisar sair de uso, republicar a versão anterior. Os registros gravados permanecem.
 5. Contratos e autorizações criados durante a janela não são apagados no rollback.
