@@ -127,4 +127,16 @@ describe("public registration standardization", () => {
       backend.indexOf('"image_consent_collection_enabled"'),
     );
   });
-});
+
+  it("keeps Continuar disabled with Carregando... until the academy is identified, with retry on failure", () => {
+    const wizard = read("src/components/family/FamilyRegistrationWizard.tsx");
+    expect(wizard).toContain("const academyPending = !adminCreated && !academyId;");
+    expect(wizard).toContain("disabled={academyPending}");
+    expect(wizard).toContain('academyPending && loadingAcademies ? "Carregando..." : "Continuar"');
+    expect(wizard).toContain("Tentar novamente");
+    expect(wizard).not.toContain('if (!adminCreated && !academyId) return "Selecione a academia.";');
+    const cadastro = read("src/pages/Cadastro.tsx");
+    expect(cadastro).toContain('loadingAcademies ? "Carregando..." : "Finalizar cadastro"');
+    expect(cadastro).toContain("Tentar novamente");
+    expect(cadastro).toContain("setAcademyReload");
+  });});

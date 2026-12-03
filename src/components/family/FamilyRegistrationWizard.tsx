@@ -101,6 +101,8 @@ export function FamilyRegistrationWizard({
   const [submitting, setSubmitting] = useState(false);
   const [academies, setAcademies] = useState<AcademyOption[]>([]);
   const [loadingAcademies, setLoadingAcademies] = useState(true);
+  const [academyLoadFailed, setAcademyLoadFailed] = useState(false);
+  const [academyReload, setAcademyReload] = useState(0);
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(false);
 
@@ -160,25 +162,44 @@ export function FamilyRegistrationWizard({
       : Math.max(0, coveredPractitioners - (responsibleTrains === true ? 1 : 0));
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
-      const { data, error } = await supabase.rpc("get_public_academies");
-      if (error) {
-        toast({ title: "Não foi possível carregar academias", description: error.message, variant: "destructive" });
-      } else {
-        const list = ((data ?? []) as AcademyOption[]).filter((a) => isPublicFamilySignupEnabled(a));
-        setAcademies(list);
-        if (lockedAcademyId) {
-          setAcademyId(lockedAcademyId);
+      setLoadingAcademies(true);
+      setAcademyLoadFailed(false);
+      let failed = false;
+      try {
+        const { data, error } = await supabase.rpc("get_public_academies");
+        if (cancelled) return;
+        if (error) {
+          failed = true;
+          toast({ title: "Não foi possível carregar academias", description: error.message, variant: "destructive" });
         } else {
-          // Vínculo automático com a Faith Brothers; o backend valida novamente.
-          const faith = list.find((a) => /faith/i.test(`${a.slug} ${a.name}`)) ?? (list.length === 1 ? list[0] : undefined);
-          if (faith) setAcademyId(faith.id);
+          const list = ((data ?? []) as AcademyOption[]).filter((a) => isPublicFamilySignupEnabled(a));
+          setAcademies(list);
+          if (lockedAcademyId) {
+            setAcademyId(lockedAcademyId);
+          } else {
+            // Vínculo automático com a Faith Brothers; o backend valida novamente.
+            const faith = list.find((a) => /faith/i.test(`${a.slug} ${a.name}`)) ?? (list.length === 1 ? list[0] : undefined);
+            if (faith) setAcademyId(faith.id);
+            else failed = true;
+          }
         }
+      } catch {
+        if (cancelled) return;
+        failed = true;
       }
+      setAcademyLoadFailed(failed);
       setLoadingAcademies(false);
     };
     void load();
-  }, [toast, lockedAcademyId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [toast, lockedAcademyId, academyReload]);
+
+  /** Cadastro público: o botão só libera depois da identificação automática da academia. */
+  const academyPending = !adminCreated && !academyId;
 
   useEffect(() => {
     setPlanId("");
@@ -259,7 +280,7 @@ export function FamilyRegistrationWizard({
 
   const validateStepResponsible = (): string | null => {
     if (fullName.trim().length < 3) return "Informe o nome completo do responsável financeiro.";
-    if (!adminCreated && !academyId) return "Selecione a academia.";
+    if (!adminCreated && !academyId) return "Carregando...";
     if (!isValidBrazilianWhatsapp(whatsapp)) return "WhatsApp do responsável inválido (11 dígitos).";
     if (!birthDate) return "Informe a data de nascimento.";
     const birthError = validateStudentBirthFields({ birthDate, guardianName });
@@ -1344,7 +1365,14 @@ export function FamilyRegistrationWizard({
         </div>
       ) : null}
 
-      <div className="flex gap-2 pt-2">
+      {academyPending && academyLoadFailed && !loadingAcademies ? (
+        <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+          <span>Não foi possível identificar a academia. Verifique sua conexão e tente novamente.</span>
+          <Button type="button" variant="outline" onClick={() => setAcademyReload((n) => n + 1)}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : null}      <div className="flex gap-2 pt-2">
         <Button
           type="button"
           variant="outline"
@@ -1357,8 +1385,8 @@ export function FamilyRegistrationWizard({
           Voltar
         </Button>
         {visibleIndex < visibleSteps.length - 1 ? (
-          <Button type="button" className="flex-1" onClick={goNext}>
-            Continuar
+          <Button type="button" className="flex-1" onClick={goNext} disabled={academyPending}>
+            {academyPending && loadingAcademies ? "Carregando..." : "Continuar"}
           </Button>
         ) : (
           <Button

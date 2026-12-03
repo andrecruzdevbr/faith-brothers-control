@@ -98,6 +98,7 @@ const Cadastro = () => {
   const [submitting, setSubmitting] = useState(false);
   const [academies, setAcademies] = useState<AcademyOption[]>([]);
   const [loadingAcademies, setLoadingAcademies] = useState(true);
+  const [academyReload, setAcademyReload] = useState(0);
   const [consent, setConsent] = useState<ImageConsentFormValue>(emptyImageConsentForm);
   const [consentError, setConsentError] = useState<string | null>(null);
 
@@ -134,17 +135,27 @@ const Cadastro = () => {
   const requireTaxId = true;
 
   useEffect(() => {
+    let cancelled = false;
     const loadAcademies = async () => {
-      const { data, error } = await supabase.rpc("get_public_academies");
-      if (error) {
-        toast({ title: "Não foi possível carregar as academias", description: error.message, variant: "destructive" });
-      } else {
-        setAcademies((data ?? []) as AcademyOption[]);
+      setLoadingAcademies(true);
+      try {
+        const { data, error } = await supabase.rpc("get_public_academies");
+        if (cancelled) return;
+        if (error) {
+          toast({ title: "Não foi possível carregar as academias", description: error.message, variant: "destructive" });
+        } else {
+          setAcademies((data ?? []) as AcademyOption[]);
+        }
+      } catch {
+        if (cancelled) return;
       }
       setLoadingAcademies(false);
     };
     void loadAcademies();
-  }, [toast]);
+    return () => {
+      cancelled = true;
+    };
+  }, [toast, academyReload]);
 
 
   useEffect(() => {
@@ -459,9 +470,17 @@ const Cadastro = () => {
                 />
               </div>
 
+              {!loadingAcademies && !selectedAcademyId ? (
+                <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+                  <span>Não foi possível identificar a academia. Verifique sua conexão e tente novamente.</span>
+                  <Button type="button" variant="outline" onClick={() => setAcademyReload((n) => n + 1)}>
+                    Tentar novamente
+                  </Button>
+                </div>
+              ) : null}
               <Button type="submit" className="w-full" disabled={submitDisabled}>
                 <UserPlus className="h-4 w-4" />
-                {submitting ? "Criando conta..." : "Finalizar cadastro"}
+                {submitting ? "Criando conta..." : loadingAcademies ? "Carregando..." : "Finalizar cadastro"}
               </Button>
             </form>
           </Form>
