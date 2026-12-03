@@ -7,7 +7,8 @@ Este relatório descreve o ambiente de homologação verificado para auditoria i
 - Repositório: `andrecruzdevbr/faith-brothers-control`
 - Branch: `feat/admin-enrollment-image-consent`
 - Pull request: https://github.com/andrecruzdevbr/faith-brothers-control/pull/14
-- Último commit de código de aplicação verificado em navegador e banco: `dd58c0a` (`fix: derive admin validation and revocation state from image consent events`)
+- Último commit de código de aplicação verificado em navegador e banco: `dd58c0a` (`fix: derive admin validation and revocation state from image consent events`) em `feat/admin-enrollment-image-consent`, estendido na branch `wip/controle-imagem-recuperacao` pelo commit `389a935` (`wip: gate image consent collection pending database validation`) e correção Windows CRLF `867185e`.
+- Preview mais recente do controle de ativação (`867185e`): https://faith-brothers-control-8ev781t41-acruz6-1494s-projects.vercel.app (verificado com coleta desativada por padrão em `apbksfaztfkxshxffpik`).
 - Commits de correção e migração de chaves nesta rodada:
   - `186877c` (`chore: migrate Edge Functions and frontend callers to modern Supabase keys`)
   - `2192be8` (`fix: preserve supabase rpc receiver and normalize empty public family planId`)
@@ -55,6 +56,7 @@ Migrações aplicadas e registradas, nesta ordem:
 6. `20261202180500_in_person_monthly_confirmation.sql`
 7. `20261202180600_cast_in_person_billing_status.sql`
 8. `20261202180700_image_consent_recorded_seq.sql`
+9. `20261203100000_image_consent_collection_control.sql` (controle por academia com `enabled = FALSE` por padrão, audit log, triggers de bloqueio e `pg_advisory_xact_lock`; aplicado em `apbksfaztfkxshxffpik` junto com redeploy de `register-student` e `image-consent`).
 
 Produção (`wojqjxtaqjasnfhbotxi`) não recebeu nenhuma dessas migrações, nem alteração de chaves, variáveis Vercel ou deployments. A ordem de publicação e rollback está em `docs/PUBLICACAO.md`.
 
@@ -122,12 +124,16 @@ O login na interface pede WhatsApp e senha. As senhas não são versionadas nest
   - `HOMOLOG AUTH Anual` (`11900000002`): registrou `AUTORIZO` em `/meu-perfil` -> admin baixou PDF e revogou (`REVOGADO`) -> titular registrou `NÃO AUTORIZO` em `/meu-perfil` -> atualizado para `NÃO AUTORIZADO` na modal e na tabela `/alunos` com histórico (`manifestacao`, `revogacao`, `manifestacao`). Tela `/meu-financeiro` confirmou preservação total do contrato anual (R$ 1.980,00, 12 meses pagos de ago/2026 a jul/2027).
 - **Integridade do banco por `recorded_seq`**: consulta read-only confirmou `32` registros em `student_image_consents` (`max(recorded_seq) = 32`) e `55` eventos em `image_consent_events` (`max(recorded_seq) = 55`), sem perda nem sobrescrita de histórico.
 
-### Suite automatizada após o último código de aplicação (`dd58c0a`)
+### Suite automatizada após o último código de aplicação (`867185e`)
 
-- **Vitest**: `60` arquivos de teste, `558` testes aprovados (`npx.cmd vitest run`).
+- **Vitest**: `61` arquivos de teste, `563` testes aprovados (`npx.cmd vitest run`).
 - **TypeScript**: `tsc -p tsconfig.app.json --noEmit` aprovado sem erros.
-- **ESLint**: aprovado nos arquivos alterados.
+- **ESLint**: aprovado nos arquivos alterados (`389a935` + `867185e`).
 - **Build de produção (`npm run build`)**: aprovado sem erros.
+- **Testes reais em PostgreSQL 17.12 isolado (container `--network none`)**:
+  - Todas as `63` migrações aplicadas sem erros até `20261203100000`.
+  - Permissões/RLS, isolamento por academia, cadastros individual e familiar com coleta desativada (`SEM REGISTRO DE AUTORIZAÇÃO`), aprovação comercial (`ativo` + cobrança `in_person`), bloqueio de `record_own_image_consent`, `create_image_consent_invite`, `consume_image_consent_invite` e `INSERT` direto com `42501`, preservação de histórico (`32` registros / `55` eventos intactos em `apbksfaztfkxshxffpik`), revogações e validações administrativas funcionando com coleta desligada, e corrida concorrente em 2 sessões reais (`pg_advisory_xact_lock`).
+  - **Round-trip lógico isolado (`pg_dump` -> `pg_restore`)**: validado localmente (`358 581` bytes, `475` entradas TOC, `32` tabelas `public`, `5` `auth`). A recuperação do dump criptografado real em Google Drive (`FaithBrothers_Backups/*.dump.age` + `FaithBrothers_KeyEnvelope`) permanece pendente na estação por ausência local dos arquivos, `rclone`/`age` e sessão autenticada do `gh`.
 - Cobertura anterior mantida: responsividade e axe em Chromium, Firefox e WebKit (`94` testes nas larguras de 320 a 3840 px e zoom 200%) e testes concorrentes de cobrança presencial (`FOR UPDATE`).
 
 ## Dependências

@@ -29,6 +29,7 @@ Homologação `apbksfaztfkxshxffpik` já recebeu e tem no histórico, nesta orde
 - `20261202180500_in_person_monthly_confirmation.sql`
 - `20261202180600_cast_in_person_billing_status.sql`
 - `20261202180700_image_consent_recorded_seq.sql`
+- `20261203100000_image_consent_collection_control.sql`
 
 Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
 
@@ -41,6 +42,7 @@ Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
    - `20261202180500_in_person_monthly_confirmation.sql`
    - `20261202180600_cast_in_person_billing_status.sql`
    - `20261202180700_image_consent_recorded_seq.sql`
+   - `20261203100000_image_consent_collection_control.sql` (garante coleta de imagem desligada por padrão em produção até ativação explícita via `set_image_consent_collection` após revisão jurídica)
 2. Não reexecutar o histórico anterior com `supabase db push` cego. O arquivo `20260729210000_clear_debora_old_asaas_customer_id.sql` foi ajustado depois de já ter rodado em produção e em homologação: em banco vazio ele apenas registra aviso. Se a comparação de checksum apontar esse arquivo, registrar o novo checksum com `migration repair` sem reexecutá-lo.
 3. **Compatibilidade de chaves e Edge Functions na transição**:
    - Os helpers compartilhados `supabase/functions/_shared/api-keys.ts` e `supabase/functions/_shared/supabase.ts` suportam tanto as chaves modernas (`SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_SECRET_KEYS`, `VITE_SUPABASE_PUBLISHABLE_KEY`) quanto o fallback legado (`SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_ANON_KEY`) enquanto houver migração gradual.
