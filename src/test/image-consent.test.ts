@@ -135,6 +135,15 @@ describe("image consent", () => {
     expect(sql).toContain("_owner IS NULL OR _owner IS DISTINCT FROM auth.uid()");
   });
 
+  it("invalidates both summary and table page queries after consent actions", () => {
+    const panel = readFileSync(
+      resolve(process.cwd(), "src/components/ImageConsentAdminPanel.tsx"),
+      "utf8",
+    );
+    expect(panel).toContain('queryKey: ["image-consent-summary"]');
+    expect(panel).toContain('queryKey: ["image-consent-page"]');
+  });
+
   it("keeps the consent status function limited to the student, staff, or service role", () => {
     const sql = readFileSync(
       resolve(process.cwd(), "supabase/migrations/20261202180300_restrict_image_consent_status.sql"),

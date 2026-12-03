@@ -114,7 +114,10 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
       return result;
     }
     await refetch();
-    await queryClient.invalidateQueries({ queryKey: ["image-consent-summary"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["image-consent-summary"] }),
+      queryClient.invalidateQueries({ queryKey: ["image-consent-page"] }),
+    ]);
     toast({ title });
     return result;
   };
