@@ -1,7 +1,7 @@
 # Preparação de publicação
 
-Este procedimento prepara a publicação. Ele não autoriza executá-la.
-Produção continua intocada em `wojqjxtaqjasnfhbotxi` e https://faith-brothers-control.vercel.app.
+Este documento registra o procedimento e a publicação executada em 2026-12-03.
+Produção `wojqjxtaqjasnfhbotxi` (https://faith-brothers-control.vercel.app) foi publicada no commit `0a05a05` (PR #14).
 Homologação verificada e com chaves modernas ativas é somente `apbksfaztfkxshxffpik`.
 
 ## Antes de qualquer escrita
@@ -31,7 +31,7 @@ Homologação `apbksfaztfkxshxffpik` já recebeu e tem no histórico, nesta orde
 - `20261202180700_image_consent_recorded_seq.sql`
 - `20261203100000_image_consent_collection_control.sql`
 
-Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
+Produção `wojqjxtaqjasnfhbotxi` recebeu as nove em 2026-12-03 (histórico: 54 -> 63).
 
 1. No projeto de produção, aplicar somente as migrações que ainda não constam de `supabase_migrations.schema_migrations`, nesta ordem:
    - `20261202180000_admin_enrollment_image_consent.sql`
@@ -76,3 +76,15 @@ Depois da publicação, acompanhar o deployment, o login administrativo/aluno e 
 3. Não executar `DROP` de colunas, termos, consentimentos ou cobranças.
 4. Se uma Edge Function precisar sair de uso, republicar a versão anterior. Os registros gravados permanecem.
 5. Contratos e autorizações criados durante a janela não são apagados no rollback.
+
+## Registro da publicação (2026-12-03)
+
+- Commit publicado: `0a05a05` (fast-forward de `main`; PR #14 mergeado). Vercel Production: deployment `8268367107` (success) em https://faith-brothers-control.vercel.app.
+- Backup anterior: `faith-brothers-prod-20261203.dump.age` e `faith-brothers-prod-sql-20261203.tar.gz.age` (restauração isolada validada; produção idêntica ao dump no momento da publicação). Preservados, sem retenção destrutiva.
+- Ordem executada: backup/verificação de atualidade -> `db push` das nove migrações -> deploy de `image-consent`, `register-student` (`--no-verify-jwt`, como já estava em produção) e `generate-monthly-billings` -> merge/deploy do frontend -> verificação.
+- Agendamentos: `expire-elapsed-student-contracts` (03:20 UTC) e os workflows do GitHub Actions não foram alterados; nenhuma execução caiu na janela de publicação e a fila de WhatsApp não tinha mensagens pendentes. Nenhuma cobrança ou mensagem foi gerada.
+- Autenticação preservada: chaves, JWT e secrets de produção não foram alterados.
+- Dados: 1 aluno, 0 contratos, 0 cobranças, 41 planos, 7 usuários, 12 papéis, idênticos antes e depois.
+- Autorização de imagem: coleta DESLIGADA em produção (nenhuma academia habilitada). A ativação depende da confirmação do conteúdo do termo pela administração da academia, via `set_image_consent_collection`.
+- Backup pós-publicação: `faith-brothers-prod-20261203-post-publish.dump.age` e `faith-brothers-prod-sql-20261203-post-publish.tar.gz.age` (63 migrações, inclui as tabelas de autorização de imagem; descriptografia e `pg_restore` validados). Chave `age` fora do repositório, com ACL restrita ao operador.
+- Pendência do operador: copiar os arquivos `.age` para armazenamento fora desta máquina e guardar a chave `age` em local separado.
