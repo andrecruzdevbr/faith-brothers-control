@@ -1,3 +1,4 @@
+import { statusToneClass } from "@/lib/status-tones";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -27,21 +28,21 @@ import { friendlyBillingStatusLabel } from "@/lib/student-plan-situation";
 import { supabase } from "@/integrations/supabase/client";
 
 const statusConfig = {
-  em_dia: { label: "Em Dia", icon: CheckCircle, class: "text-success bg-success/10 border-success/30", desc: "Sua situação financeira está em dia." },
-  atrasado: { label: "Atrasado", icon: AlertCircle, class: "text-destructive bg-destructive/10 border-destructive/30", desc: "Você possui cobrança(s) vencida(s). Regularize para continuar treinando." },
-  proximo: { label: "Vence Breve", icon: Clock, class: "text-warning bg-warning/10 border-warning/30", desc: "Sua próxima cobrança vence em breve." },
-  pendente: { label: "Aguardando pagamento", icon: Clock, class: "text-warning bg-warning/10 border-warning/30", desc: "Aguardando pagamento da cobrança atual." },
-  sem_cobranca: { label: "Sem Cobrança", icon: DollarSign, class: "text-muted-foreground bg-secondary border-border", desc: "Nenhuma cobrança registrada ainda." },
+  em_dia: { label: "Em Dia", icon: CheckCircle, class: statusToneClass("positive"), desc: "Sua situação financeira está em dia." },
+  atrasado: { label: "Atrasado", icon: AlertCircle, class: statusToneClass("negative"), desc: "Você possui cobrança(s) vencida(s). Regularize para continuar treinando." },
+  proximo: { label: "Vence Breve", icon: Clock, class: statusToneClass("pending"), desc: "Sua próxima cobrança vence em breve." },
+  pendente: { label: "Aguardando pagamento", icon: Clock, class: statusToneClass("pending"), desc: "Aguardando pagamento da cobrança atual." },
+  sem_cobranca: { label: "Sem Cobrança", icon: DollarSign, class: statusToneClass("neutral"), desc: "Nenhuma cobrança registrada ainda." },
 };
 
 const billingStatusClass: Record<string, string> = {
-  pago: "text-success bg-success/10",
-  vencido: "text-destructive bg-destructive/10",
-  pendente: "text-warning bg-warning/10",
-  gerado: "text-warning bg-warning/10",
-  enviado_whatsapp: "text-primary bg-primary/10",
-  cancelado: "text-muted-foreground bg-secondary",
-  falhou: "text-destructive bg-destructive/10",
+  pago: statusToneClass("positive"),
+  vencido: statusToneClass("negative"),
+  pendente: statusToneClass("pending"),
+  gerado: statusToneClass("pending"),
+  enviado_whatsapp: statusToneClass("pending"),
+  cancelado: statusToneClass("neutral"),
+  falhou: statusToneClass("negative"),
 };
 
 const MeuFinanceiro = () => {
@@ -329,7 +330,7 @@ const MeuFinanceiro = () => {
                     <td className="px-4 py-3 text-sm font-display font-bold text-foreground">{formatCurrency(Number(b.amount))}</td>
                     <td className="px-4 py-3 text-sm text-muted-foreground hidden sm:table-cell">{formatDateBR(b.due_date)}</td>
                     <td className="px-4 py-3">
-                      <span className={`text-xs font-medium px-2 py-1 rounded-full ${billingStatusClass[b.status] ?? "text-muted-foreground bg-secondary"}`}>
+                      <span className={`inline-flex max-w-full whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${billingStatusClass[b.status] ?? statusToneClass("neutral")}`}>
                         {friendlyBillingStatusLabel(b.status)}
                       </span>
                     </td>

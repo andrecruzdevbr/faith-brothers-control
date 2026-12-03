@@ -1,3 +1,5 @@
+import { StatusBadge } from "@/components/StatusBadge";
+import { statusToneClass } from "@/lib/status-tones";
 import { useQuery } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -228,14 +230,14 @@ export function StudentContractOverview({ studentId }: Props) {
 
       <div className="space-y-3 text-sm">
         <div className="grid gap-2 sm:grid-cols-2">
-          <p>
-            <span className="text-muted-foreground">Cadastro:</span>{" "}
-            <span className="font-medium uppercase tracking-wide">{view.registrationLabel}</span>
-          </p>
-          <p>
-            <span className="text-muted-foreground">Status:</span>{" "}
-            <span className="font-medium">{view.statusLabel}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground">Cadastro:</span>
+            <StatusBadge label={view.registrationLabel} className="uppercase tracking-wide" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground">Status:</span>
+            <StatusBadge label={view.statusLabel} />
+          </div>
         </div>
 
         <div>
@@ -359,7 +361,7 @@ export function StudentContractOverview({ studentId }: Props) {
             <p className="text-sm font-medium mb-2">Meses liberados</p>
             <ul className="grid gap-1 sm:grid-cols-2 text-sm">
               {view.coverage.map((m) => (
-                <li key={m.referenceMonth} className="rounded-md bg-success/10 text-success px-2 py-1">
+                <li key={m.referenceMonth} className={`rounded-md border px-2 py-1 ${statusToneClass("positive")}`}>
                   {m.label} — Pago
                 </li>
               ))}

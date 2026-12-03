@@ -1,3 +1,4 @@
+import { statusToneClass } from "@/lib/status-tones";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -95,13 +96,13 @@ type SendResponse = {
 };
 
 const statusStyles: Record<string, { label: string; class: string }> = {
-  pago: { label: "Pago", class: "text-success bg-success/10" },
-  vencido: { label: "Vencido", class: "text-destructive bg-destructive/10" },
-  pendente: { label: "Pendente", class: "text-warning bg-warning/10" },
-  gerado: { label: "Gerado", class: "text-warning bg-warning/10" },
+  pago: { label: "Pago", class: statusToneClass("positive") },
+  vencido: { label: "Vencido", class: statusToneClass("negative") },
+  pendente: { label: "Pendente", class: statusToneClass("pending") },
+  gerado: { label: "Gerado", class: statusToneClass("pending") },
   enviado_whatsapp: { label: "Enviado", class: "text-primary bg-primary/10" },
   cancelado: { label: "Cancelado", class: "text-muted-foreground bg-secondary" },
-  falhou: { label: "Falhou", class: "text-destructive bg-destructive/10" },
+  falhou: { label: "Falhou", class: statusToneClass("negative") },
 };
 
 function summarizeText(summary: BillingRunSummary): string[] {
@@ -815,7 +816,7 @@ const Financeiro = () => {
                       <td className="px-4 py-3 text-sm font-display font-bold text-foreground">{formatCurrency(Number(b.amount))}</td>
                       <td className="px-4 py-3 text-sm text-muted-foreground hidden sm:table-cell">{formatDateBR(b.due_date)}</td>
                       <td className="px-4 py-3">
-                        <span className={`text-xs font-medium px-2 py-1 rounded-full ${s.class}`}>{s.label}</span>
+                        <span className={`inline-flex max-w-full whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${s.class}`}>{s.label}</span>
                       </td>
                       {isAdmin && (
                         <td className="px-4 py-3">

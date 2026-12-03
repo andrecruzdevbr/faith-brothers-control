@@ -1,4 +1,5 @@
 import { getAgeYears, isMinor } from "@/lib/student-age";
+import { statusToneClass } from "@/lib/status-tones";
 
 /** Minuta versionada. A publicação definitiva depende de revisão jurídica. */
 export const IMAGE_CONSENT_VERSION = "2026-12-02-minuta-1";
@@ -61,12 +62,13 @@ export function imageConsentTerm(birthDate: string, today?: string | Date) {
   };
 }
 
+// Textos claros sobre fundos escuros (contraste mínimo 4,5:1), ver status-tones.ts.
 const CONSENT_STATUS_CLASS: Record<ConsentDisplayStatus, string> = {
-  AUTORIZADO: "bg-emerald-500/15 text-emerald-800",
-  "NÃO AUTORIZADO": "bg-red-500/15 text-red-800",
-  REVOGADO: "bg-orange-500/15 text-orange-800",
-  "PENDENTE DE VALIDAÇÃO": "bg-amber-400/25 text-amber-900",
-  "SEM REGISTRO DE AUTORIZAÇÃO": "bg-muted text-muted-foreground",
+  AUTORIZADO: statusToneClass("positive"),
+  "NÃO AUTORIZADO": statusToneClass("negative"),
+  REVOGADO: statusToneClass("negative"),
+  "PENDENTE DE VALIDAÇÃO": statusToneClass("pending"),
+  "SEM REGISTRO DE AUTORIZAÇÃO": statusToneClass("neutral"),
 };
 
 export function consentStatusClass(status: string) {

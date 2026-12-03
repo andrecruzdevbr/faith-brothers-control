@@ -12,9 +12,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CommercialPlanPicker } from "@/components/CommercialPlanPicker";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { formatCurrency } from "@/lib/api";
+import {
+  CUSTOM_FAMILY_PLAN_LABEL,
+  CUSTOM_INDIVIDUAL_PLAN_LABEL,
+  CUSTOM_PLAN_OPTION,
+  groupFamilyPlans,
+  groupIndividualPlans,
+} from "@/lib/plan-picker";
 import {
   addMonths,
   buildCommercialSnapshot,
@@ -81,6 +89,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
   const [customFrequency, setCustomFrequency] = useState("3");
   const [customDuration, setCustomDuration] = useState("6");
   const [familyGroupId, setFamilyGroupId] = useState<string | null>(null);
+  const [familyMemberCount, setFamilyMemberCount] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [consentLabel, setConsentLabel] = useState("SEM REGISTRO DE AUTORIZAÇÃO");
@@ -97,6 +106,10 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     setInstallments("1");
     setContractedTotal("");
     setNotes("");
+    setCustomName("");
+    setCustomFrequency("3");
+    setCustomDuration("6");
+    setFamilyMemberCount(null);
     void (async () => {
       const { data: studentRow } = await supabase
         .from("students")
@@ -114,6 +127,13 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
       const loaded = (data ?? []) as CatalogPlanRef[];
       setPlans(loaded);
       setFamilyGroupId(studentRow.pending_family_group_id);
+      if (studentRow.pending_family_group_id) {
+        const { count } = await supabase
+          .from("family_members")
+          .select("id", { count: "exact", head: true })
+          .eq("family_group_id", studentRow.pending_family_group_id);
+        setFamilyMemberCount(typeof count === "number" && count > 0 ? count : null);
+      }
       const current = loaded.find((item) => item.id === studentRow.plan_id);
       if (current) {
         setPlanId(current.id);
@@ -166,10 +186,27 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     })();
   }, [open, student]);
 
-  const visiblePlans = plans.filter((item) => familyGroupId
-    ? item.audience === "familia"
-    : item.audience !== "familia");
+  const isFamily = !!familyGroupId;
+  const planGroups = useMemo(
+    () => (isFamily ? groupFamilyPlans(plans, familyMemberCount) : groupIndividualPlans(plans)),
+    [isFamily, plans, familyMemberCount],
+  );
+  const visiblePlans = planGroups.flatMap((group) => group.plans);
   const plan = visiblePlans.find((item) => item.id === planId) ?? null;
+  const customValue = Number(contractedTotal.replace(",", "."));
+  const conditionsReady = mode === "custom"
+    ? customName.trim().length >= 3 && Number.isFinite(customValue) && customValue > 0
+    : !!plan;
+  const selectedOption = mode === "custom" ? CUSTOM_PLAN_OPTION : planId;
+  const handlePlanOption = (value: string) => {
+    if (value === CUSTOM_PLAN_OPTION) {
+      setMode("custom");
+      return;
+    }
+    setMode("official");
+    setPlanId(value);
+    setPaymentMethod("");
+  };
   const methods = mode === "custom"
     ? (Object.keys(PAYMENT_METHOD_LABELS) as SupportedPaymentMethod[])
     : plan ? paymentMethodsForPlan(plan) : [];
@@ -219,7 +256,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
   }, [settlement, dueDay]);
 
   const previewError = useMemo(() => {
-    if (!paymentMethod && mode === "official" && !plan) return null;
+    if (!conditionsReady || !paymentMethod) return null;
     try {
       if (mode === "custom") {
         buildCustomCommercialSnapshot({
@@ -246,7 +283,7 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
     } catch (err) {
       return err instanceof Error ? err.message : "Condições comerciais inválidas.";
     }
-  }, [mode, plan, paymentMethod, installments, contractedTotal, startsOn, dueDay, customName, customFrequency, customDuration]);
+  }, [conditionsReady, mode, plan, paymentMethod, installments, contractedTotal, startsOn, dueDay, customName, customFrequency, customDuration]);
 
   const submit = async () => {
     if (!student || !snapshot) return;
@@ -338,30 +375,26 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button type="button" className="min-h-11" variant={mode === "official" ? "default" : "outline"} onClick={() => setMode("official")}>
-                Plano oficial
-              </Button>
-              <Button type="button" className="min-h-11" variant={mode === "custom" ? "default" : "outline"} onClick={() => setMode("custom")}>
-                Plano personalizado
-              </Button>
+            <div className="space-y-2">
+              <Label>{isFamily ? "Plano familiar" : "Plano individual"}</Label>
+              {isFamily && familyMemberCount ? (
+                <p className="text-xs text-muted-foreground">
+                  Esta família tem {familyMemberCount} {familyMemberCount === 1 ? "integrante" : "integrantes"}: são exibidos os planos que cobrem essa quantidade.
+                </p>
+              ) : null}
+              <CommercialPlanPicker
+                groups={planGroups}
+                value={selectedOption}
+                onChange={handlePlanOption}
+                customLabel={isFamily ? CUSTOM_FAMILY_PLAN_LABEL : CUSTOM_INDIVIDUAL_PLAN_LABEL}
+                ariaLabel={isFamily ? "Planos familiares" : "Planos individuais"}
+                emptyMessage={isFamily
+                  ? "Nenhum plano familiar oficial cobre esta quantidade de integrantes. Use o plano familiar personalizado."
+                  : "Nenhum plano individual ativo. Use o plano personalizado."}
+              />
             </div>
-            {mode === "official" ? (
-            <div className="space-y-1">
-              <Label>Plano do catálogo</Label>
-              <Select value={planId} onValueChange={(value) => { setPlanId(value); setPaymentMethod(""); }}>
-                <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione um plano ativo" /></SelectTrigger>
-                <SelectContent>
-                  {visiblePlans.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name} · {item.training_days_per_week ? `${item.training_days_per_week}x` : "frequência do plano"} · {formatCurrency(Number(item.package_total_amount || item.monthly_price))}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            {mode === "custom" ? (
+            <div className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
               <div className="space-y-1 sm:col-span-2">
                 <Label htmlFor="custom-name">Nome ou descrição do plano</Label>
                 <Input id="custom-name" className="min-h-11" value={customName} onChange={(event) => setCustomName(event.target.value)} />
@@ -388,8 +421,15 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="negotiated">{paymentMethod === "boleto" ? "Valor mensal negociado" : paymentMethod ? "Valor total negociado" : "Valor negociado"}</Label>
+                <Input id="negotiated" inputMode="decimal" className="min-h-11" value={contractedTotal} onChange={(event) => setContractedTotal(event.target.value)} />
+                <p className="text-xs text-muted-foreground">
+                  Boleto: informe o valor mensal. Demais formas: valor total da vigência. O catálogo oficial não é alterado.
+                </p>
+              </div>
             </div>
-            )}
+            ) : null}
             {mode === "official" && plan ? (
               <div className="rounded-xl border border-border p-3 text-sm space-y-1">
                 <p>Categoria: {plan.category || plan.audience || plan.plan_kind || "—"}</p>
@@ -399,10 +439,12 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                 <p>Referência mensal: {formatCurrency(Number(plan.reference_monthly_price || plan.monthly_price))}</p>
               </div>
             ) : null}
+            {conditionsReady ? (
+            <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>Forma de pagamento</Label>
-                <Select value={paymentMethod} onValueChange={setPaymentMethod} disabled={mode === "official" && !plan}>
+                <Select value={paymentMethod} onValueChange={setPaymentMethod}>
                   <SelectTrigger className="min-h-11"><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent>
                     {methods.map((method) => (
@@ -415,12 +457,6 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
                 <div className="space-y-1">
                   <Label htmlFor="installments">Parcelas</Label>
                   <Input id="installments" inputMode="numeric" className="min-h-11" value={installments} onChange={(event) => setInstallments(event.target.value.replace(/\D/g, "").slice(0, 2))} />
-                </div>
-              ) : null}
-              {mode === "custom" ? (
-                <div className="space-y-1">
-                  <Label htmlFor="negotiated">{paymentMethod === "boleto" ? "Valor mensal negociado" : "Valor total negociado"}</Label>
-                  <Input id="negotiated" inputMode="decimal" className="min-h-11" value={contractedTotal} onChange={(event) => setContractedTotal(event.target.value)} />
                 </div>
               ) : null}
               <div className="space-y-1">
@@ -436,7 +472,8 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
               <Label htmlFor="admin-notes">Observações administrativas</Label>
               <Textarea id="admin-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
             </div>
-            {snapshot ? (
+            </>
+            ) : null}            {snapshot ? (
               <div className="rounded-xl bg-secondary/40 p-3 text-sm space-y-1">
                 <p>Valor contratado: <strong>{formatCurrency(snapshot.contractedTotal)}</strong></p>
                 <p>Referência mensal: {formatCurrency(snapshot.contractedMonthly)}</p>

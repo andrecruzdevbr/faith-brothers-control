@@ -44,7 +44,9 @@ import {
 } from "@/lib/plans";
 import { formatAgeDisplay, formatBirthDateDisplay, getAgeYears } from "@/lib/student-age";
 import { needsAdminCommercialDefinition } from "@/lib/commercial-terms";
-import { buildStoredConsentFromRows, consentDisplayStatus, consentStatusClass, currentConsentRow } from "@/lib/image-consent";
+import { buildStoredConsentFromRows, consentDisplayStatus, currentConsentRow } from "@/lib/image-consent";
+import { StatusBadge } from "@/components/StatusBadge";
+import type { StatusTone } from "@/lib/status-tones";
 import { EnrollmentCommercialDialog } from "@/components/EnrollmentCommercialDialog";
 import { ImageConsentAdminPanel } from "@/components/ImageConsentAdminPanel";
 import type { Enums } from "@/integrations/supabase/types";
@@ -68,18 +70,21 @@ const beltColors: Record<string, string> = {
   Preta: "bg-foreground",
 };
 
-function getFinancialBadge(status: Enums<"billing_status"> | null | undefined, dueDate: string | null | undefined) {
-  if (!status) return { label: "Sem cobrança", class: "text-muted-foreground bg-secondary" };
-  if (status === "vencido") return { label: "Atrasado", class: "text-destructive bg-destructive/10" };
-  if (status === "pago") return { label: "Em dia", class: "text-success bg-success/10" };
+function getFinancialBadge(
+  status: Enums<"billing_status"> | null | undefined,
+  dueDate: string | null | undefined,
+): { label: string; tone: StatusTone } {
+  if (!status) return { label: "Sem cobrança", tone: "neutral" };
+  if (status === "vencido") return { label: "Atrasado", tone: "negative" };
+  if (status === "pago") return { label: "Em dia", tone: "positive" };
   if (dueDate) {
     const days = Math.ceil((new Date(dueDate + "T12:00:00").getTime() - Date.now()) / 86400000);
-    if (days >= 0 && days <= 7) return { label: "Vence breve", class: "text-warning bg-warning/10" };
+    if (days >= 0 && days <= 7) return { label: "Vence breve", tone: "pending" };
   }
   if (["pendente", "gerado", "enviado_whatsapp"].includes(status)) {
-    return { label: BILLING_STATUS_LABELS[status] ?? status, class: "text-warning bg-warning/10" };
+    return { label: BILLING_STATUS_LABELS[status] ?? status, tone: "pending" };
   }
-  return { label: BILLING_STATUS_LABELS[status] ?? status, class: "text-muted-foreground bg-secondary" };
+  return { label: BILLING_STATUS_LABELS[status] ?? status, tone: "neutral" };
 }
 
 function getInitials(name: string) {
@@ -540,34 +545,13 @@ const Alunos = () => {
           </div>
         ) : students.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Nenhum aluno encontrado.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem]">
-              <thead>
-                <tr className="border-b border-border bg-secondary/50">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Aluno</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Faixa</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden xl:table-cell">Nascimento</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden md:table-cell">Telefone</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Plano atual</th>
-                  {isStaff && (
-                    <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">CPF/CNPJ</th>
-                  )}
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Financeiro</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Imagem</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
-                  {isStaff && (
-                    <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Ações</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {visibleStudents.map((aluno) => {
+        ) : (() => {
+            const studentRows = visibleStudents.map((aluno) => {
                   const imageStatus = consentByStudent?.get(aluno.id) ?? "SEM REGISTRO DE AUTORIZAÇÃO";
                   const plan = Array.isArray(aluno.plans) ? aluno.plans[0] : aluno.plans;
                   const fin = financialMapError ? undefined : financialMap?.get(aluno.id);
                   const badge = financialMapError
-                    ? { label: "Indisponível", class: "text-destructive bg-destructive/10" }
+                    ? { label: "Indisponível", tone: "negative" as StatusTone }
                     : getFinancialBadge(fin?.status ?? null, fin?.due_date ?? null);
                   const isPending = aluno.status === "pendente_aprovacao";
                   const taxInfo = taxIdMap?.get(aluno.id);
@@ -591,88 +575,14 @@ const Alunos = () => {
                         : null,
                   );
 
-                  return (
-                    <tr key={aluno.id} className="border-b border-border/50 hover:bg-secondary/30 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground">
-                            {getInitials(aluno.full_name)}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="text-sm font-medium text-foreground block truncate">{aluno.full_name}</span>
-                            {aluno.guardian_name ? (
-                              <span className="text-xs text-muted-foreground block truncate">
-                                Resp.: {aluno.guardian_name}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className={`w-3 h-3 rounded-full ${beltColors[aluno.belt ?? "Branca"] ?? "bg-foreground"}`} />
-                          <span className="text-sm text-foreground">{aluno.belt ?? "Branca"}</span>
-                          {aluno.degrees > 0 && <span className="text-xs text-muted-foreground">{aluno.degrees}º</span>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground hidden xl:table-cell">
-                        <div>{formatBirthDateDisplay(aluno.birth_date)}</div>
-                        <div className="text-xs">{formatAgeDisplay(aluno.birth_date)}</div>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-muted-foreground hidden md:table-cell">{formatWhatsapp(aluno.whatsapp)}</td>
-                      <td className="px-4 py-3 hidden lg:table-cell">
-                        <div className="text-sm text-muted-foreground">{planLabel}</div>
-                        {pendingChange ? (
-                          <p className="mt-1 text-xs text-warning">
-                            {formatPendingPlanChangeLabel(requestedPlan?.name)}
-                          </p>
-                        ) : null}
-                      </td>
-                      {isStaff && (
-                        <td className="px-4 py-3">
-                          <span
-                            className={`text-xs font-medium px-2 py-1 rounded-full ${
-                              taxMissing
-                                ? "text-warning bg-warning/10"
-                                : "text-muted-foreground bg-secondary"
-                            }`}
-                            title={taxMissing ? "CPF/CNPJ pendente para cobrança" : "Documento mascarado"}
-                          >
-                            {taxLabel}
-                          </span>
-                        </td>
-                      )}
-                      <td className="px-4 py-3">
-                        <span className={`text-xs font-medium px-2 py-1 rounded-full ${badge.class}`}>{badge.label}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${consentStatusClass(imageStatus)}`}>
-                          {imageStatus}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                          aluno.status === "ativo"
-                            ? "text-success bg-success/10"
-                            : aluno.status === "pendente_aprovacao"
-                              ? "text-warning bg-warning/10"
-                              : "text-destructive bg-destructive/10"
-                        }`}>
-                          {getAdminStudentStatusLabel({
-                            status: aluno.status,
-                            approved_at: (aluno as { approved_at?: string | null }).approved_at,
-                            payment_review_status: (aluno as { payment_review_status?: string | null })
-                              .payment_review_status,
-                            registration_audience: (aluno as { registration_audience?: string | null })
-                              .registration_audience,
-                            billing_period_status: (aluno as { billing_period_status?: string | null })
-                              .billing_period_status,
-                          })}
-                        </span>
-                      </td>
-                      {isStaff && (
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-2">
+                  const statusLabel = getAdminStudentStatusLabel({
+                    status: aluno.status,
+                    approved_at: (aluno as { approved_at?: string | null }).approved_at,
+                    payment_review_status: (aluno as { payment_review_status?: string | null }).payment_review_status,
+                    registration_audience: (aluno as { registration_audience?: string | null }).registration_audience,
+                    billing_period_status: (aluno as { billing_period_status?: string | null }).billing_period_status,
+                  });
+                  const actions = isStaff ? (                          <div className="flex flex-wrap gap-2">
                             <Button
                               size="sm"
                               variant="outline"
@@ -890,15 +800,71 @@ const Alunos = () => {
                               </>
                             ) : null}
                           </div>
-                        </td>
-                      )}
-                    </tr>
+                  ) : null;
+                  const card = (
+                    <article key={aluno.id} className="min-w-0 space-y-3 rounded-xl border border-border/60 bg-secondary/20 p-4">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full gradient-primary text-xs font-bold text-primary-foreground">
+                          {getInitials(aluno.full_name)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-medium text-foreground">{aluno.full_name}</p>
+                          {aluno.guardian_name ? (
+                            <p className="break-words text-xs text-muted-foreground">Resp.: {aluno.guardian_name}</p>
+                          ) : null}
+                          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                            <span className={`h-3 w-3 rounded-full ${beltColors[aluno.belt ?? "Branca"] ?? "bg-foreground"}`} />
+                            <span>{aluno.belt ?? "Branca"}{aluno.degrees > 0 ? ` ${aluno.degrees}º` : ""}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <dl className="grid gap-2 text-sm">
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Plano atual</dt>
+                          <dd className="break-words">{planLabel}</dd>
+                          {pendingChange ? (
+                            <dd className="mt-1 text-xs text-warning">{formatPendingPlanChangeLabel(requestedPlan?.name)}</dd>
+                          ) : null}
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Nascimento</dt>
+                          <dd>{formatBirthDateDisplay(aluno.birth_date)} · {formatAgeDisplay(aluno.birth_date)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Telefone</dt>
+                          <dd>{formatWhatsapp(aluno.whatsapp)}</dd>
+                        </div>
+                      </dl>
+                      <div className="flex flex-wrap gap-x-4 gap-y-3">
+                        {isStaff ? (
+                          <div className="min-w-0 max-w-full space-y-1">
+                            <p className="text-xs text-muted-foreground">CPF/CNPJ</p>
+                            <StatusBadge label={taxLabel} tone={taxMissing ? "pending" : "neutral"} />
+                          </div>
+                        ) : null}
+                        <div className="min-w-0 max-w-full space-y-1">
+                          <p className="text-xs text-muted-foreground">Financeiro</p>
+                          <StatusBadge label={badge.label} tone={badge.tone} />
+                        </div>
+                        <div className="min-w-0 max-w-full space-y-1">
+                          <p className="text-xs text-muted-foreground">Imagem</p>
+                          <StatusBadge label={imageStatus} />
+                        </div>
+                        <div className="min-w-0 max-w-full space-y-1">
+                          <p className="text-xs text-muted-foreground">Status</p>
+                          <StatusBadge label={statusLabel} />
+                        </div>
+                      </div>
+                      {actions}
+                    </article>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                  return { id: aluno.id, card };                });
+            return (
+              <>
+                <div className="grid gap-3 p-3 xl:grid-cols-2 2xl:grid-cols-3">{studentRows.map((row) => row.card)}</div>
+              </>
+            );
+        })()}
 
         {!isLoading && totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-border">
@@ -1064,3 +1030,4 @@ const Alunos = () => {
 };
 
 export default Alunos;
+

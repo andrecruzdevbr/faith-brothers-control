@@ -1,3 +1,4 @@
+import { StatusBadge } from "@/components/StatusBadge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,6 @@ import {
   buildStoredConsentFromRows,
   consentDisplayStatus,
   currentConsentRow,
-  consentStatusClass,
   type ImageConsentActorRole,
   type ImageConsentDecision,
   type ImageConsentVerification,
@@ -153,9 +153,8 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
         ) : (
           <div className="space-y-4 text-sm">
             <p>
-              <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${consentStatusClass(display.status)}`}>
-                {display.status}
-              </span>
+              <StatusBadge label={display.status} />
+
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <p><span className="text-muted-foreground">Aluno:</span> {student.full_name}</p>
