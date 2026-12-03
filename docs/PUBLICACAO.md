@@ -88,3 +88,7 @@ Depois da publicaÃ§Ã£o, acompanhar o deployment, o login administrativo/aluno e 
 - AutorizaÃ§Ã£o de imagem: coleta DESLIGADA em produÃ§Ã£o (nenhuma academia habilitada). A ativaÃ§Ã£o depende da confirmaÃ§Ã£o do conteÃºdo do termo pela administraÃ§Ã£o da academia, via `set_image_consent_collection`.
 - Backup pÃ³s-publicaÃ§Ã£o: `faith-brothers-prod-20261203-post-publish.dump.age` e `faith-brothers-prod-sql-20261203-post-publish.tar.gz.age` (63 migraÃ§Ãµes, inclui as tabelas de autorizaÃ§Ã£o de imagem; descriptografia e `pg_restore` validados). Chave `age` fora do repositÃ³rio, com ACL restrita ao operador.
 - PendÃªncia do operador: copiar os arquivos `.age` para armazenamento fora desta mÃ¡quina e guardar a chave `age` em local separado.
+## Atualização complementar (2026-12-03) — padronização dos cadastros
+- Commit publicado: `28f4efe` em `main` (Vercel Production: success). Edge Function `register-student` implantada em produção (sem novas migrações).
+- Cadastros público adulto, menor e familiar: vínculo automático com a Faith Brothers (validado no backend), sem seletor de academia nem textos de plano/pagamento ou revisão jurídica; responsável legal (nome completo, *) obrigatório para menores no frontend e no backend, reaproveitado no termo de imagem e reutilizável entre menores da mesma família.
+- Coleta de autorização de imagem continua desativada por padrão; nenhuma alteração de dados ou de preços/planos.
