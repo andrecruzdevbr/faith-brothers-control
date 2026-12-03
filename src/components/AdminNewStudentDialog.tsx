@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,10 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { NewStudentPlanAccordion } from "@/components/NewStudentPlanAccordion";
 import { FamilyRegistrationWizard } from "@/components/family/FamilyRegistrationWizard";
+import { CommercialTermsFields, commercialTermsPayload, useCommercialTermsForm } from "@/components/CommercialTermsFields";
 import { useToast } from "@/hooks/use-toast";
-import { callEdgeFunction, formatCurrency } from "@/lib/api";
+import { callEdgeFunction } from "@/lib/api";
 import { buildAdminRegisterStudentBody } from "@/lib/admin-new-student";
 import { BELTS } from "@/lib/constants";
 import { isValidBrazilianWhatsapp, normalizeWhatsapp } from "@/lib/whatsapp-auth";
@@ -25,20 +25,11 @@ import { isValidTaxId, normalizeTaxId } from "@/lib/tax-id";
 import { type PlanOption } from "@/lib/plans";
 import { isPublicFamilySignupEnabled } from "@/lib/family-catalog-flags";
 import { isMinor, validateStudentBirthFields } from "@/lib/student-age";
+import { brazilCivilDate } from "@/lib/in-person-monthly";
+import type { CatalogPlanRef } from "@/lib/commercial-terms";
 import {
-  buildCoverageMonths,
-  estimatedInstallmentAmount,
-  formatCoverageMonthLabel,
-  planDisplayTotal,
-  resolveInstallments,
-  type PrepaidPaymentMethod,
-} from "@/lib/prepaid-contracts";
-import {
-  NEW_STUDENT_PAYMENT_LABELS,
   VETERAN_DAY_OPTIONS,
   filterPlansForRegistrationAudience,
-  paymentMethodsForNewStudentPlan,
-  requiresAdminPaymentConfirmation,
   type RegistrationAudience,
 } from "@/lib/registration-flows";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,15 +46,10 @@ const adminSignupSchema = z
       }),
     birthDate: z.string().min(1, "Informe a data de nascimento."),
     guardianName: z.string().trim().max(120).optional().or(z.literal("")),
-    planId: z.string().uuid("Selecione o plano desejado").optional().or(z.literal("")),
     billingTaxId: z.string().trim().min(11, "Informe CPF ou CNPJ"),
     belt: z.string().optional(),
     registrationAudience: z.enum(["new_student", "veterano"]).optional(),
     trainingDays: z.enum(["2", "3", "5"]).optional(),
-    paymentMethod: z
-      .enum(["boleto", "cartao_credito", "cartao_debito", "pix", "dinheiro"])
-      .optional(),
-    installments: z.string().optional().or(z.literal("")),
   })
   .superRefine((data, ctx) => {
     const birthError = validateStudentBirthFields({
@@ -89,20 +75,6 @@ const adminSignupSchema = z
         code: z.ZodIssueCode.custom,
         message: "Selecione se é iniciante ou veterano",
         path: ["registrationAudience"],
-      });
-    }
-    if (data.registrationAudience === "new_student" && !data.planId) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Selecione o plano desejado",
-        path: ["planId"],
-      });
-    }
-    if (data.registrationAudience === "new_student" && !data.paymentMethod) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Selecione a forma de pagamento",
-        path: ["paymentMethod"],
       });
     }
     if (data.registrationAudience === "veterano" && !data.trainingDays) {
@@ -159,31 +131,23 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
       whatsapp: "",
       birthDate: "",
       guardianName: "",
-      planId: "",
       billingTaxId: "",
       belt: "Branca",
       registrationAudience: undefined,
       trainingDays: undefined,
-      paymentMethod: undefined,
-      installments: "1",
     },
   });
 
   const registrationAudience = form.watch("registrationAudience") as RegistrationAudience | undefined;
-  const selectedPlanId = form.watch("planId");
   const birthDateWatch = form.watch("birthDate");
-  const paymentMethod = form.watch("paymentMethod");
-  const installmentsWatch = form.watch("installments");
   const showGuardianRequired = !!birthDateWatch && isMinor(birthDateWatch);
   const isNewStudent = registrationAudience === "new_student";
   const isVeteran = registrationAudience === "veterano";
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId);
-  const paymentMethodOptions = useMemo(
-    () => paymentMethodsForNewStudentPlan(selectedPlan),
-    [selectedPlan],
-  );
-  const needsCardConfirm = requiresAdminPaymentConfirmation(paymentMethod);
-
+  const terms = useCommercialTermsForm({
+    plans: plans as CatalogPlanRef[],
+    isFamily: false,
+    resetKey: open && isNewStudent ? "new-student" : null,
+  });
   useEffect(() => {
     if (!open || !academyId) return;
     let cancelled = false;
@@ -252,67 +216,14 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
   }, [open, academyId, isNewStudent, toast]);
 
   useEffect(() => {
-    if (!paymentMethod) return;
-    if (!paymentMethodOptions.includes(paymentMethod)) {
-      form.setValue("paymentMethod", undefined);
-    }
-  }, [paymentMethod, paymentMethodOptions, form]);
-
-  useEffect(() => {
-    form.setValue("planId", "");
     form.setValue("trainingDays", undefined);
-    form.setValue("paymentMethod", undefined);
-    form.setValue("installments", "1");
   }, [registrationAudience, form]);
-
-  const installmentInfo = useMemo(() => {
-    if (!needsCardConfirm || !selectedPlan || !paymentMethod || paymentMethod === "boleto") {
-      return null;
-    }
-    const total = planDisplayTotal(selectedPlan);
-    const maxInstallments = Math.max(1, Number(selectedPlan.max_installments ?? 12));
-    const resolved = resolveInstallments({
-      paymentMethod: paymentMethod as PrepaidPaymentMethod,
-      requestedInstallments: Number(installmentsWatch || 1),
-      allowsInstallments: paymentMethod === "cartao_credito",
-      maxInstallments,
-    });
-    return {
-      total,
-      installments: resolved.installments,
-      error: resolved.error,
-      parcel: estimatedInstallmentAmount(total, resolved.installments),
-      months: buildCoverageMonths(
-        new Date().toISOString().slice(0, 10),
-        Number(selectedPlan.duration_months ?? 1),
-      ),
-    };
-  }, [needsCardConfirm, selectedPlan, paymentMethod, installmentsWatch]);
 
   const onSubmit = async (values: AdminSignupValues) => {
     const audience = values.registrationAudience;
     if (!audience) return;
-
-    let installments = 1;
-    if (
-      audience === "new_student" &&
-      values.paymentMethod &&
-      values.paymentMethod !== "boleto" &&
-      selectedPlan
-    ) {
-      const resolved = resolveInstallments({
-        paymentMethod: values.paymentMethod as PrepaidPaymentMethod,
-        requestedInstallments: Number(values.installments || 1),
-        allowsInstallments: values.paymentMethod === "cartao_credito",
-        maxInstallments: Math.max(1, Number(selectedPlan.max_installments ?? 12)),
-      });
-      if (resolved.error) {
-        form.setError("installments", { message: resolved.error });
-        return;
-      }
-      installments = resolved.installments;
-    }
-
+    const snapshot = audience === "new_student" ? terms.snapshot : null;
+    if (audience === "new_student" && !snapshot) return;
     setSubmitting(true);
     try {
       const body = buildAdminRegisterStudentBody({
@@ -324,23 +235,42 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
         birthDate: values.birthDate,
         guardianName: values.guardianName,
         registrationAudience: audience,
-        planId: values.planId,
-        paymentMethod: values.paymentMethod,
-        installments,
         trainingDays: values.trainingDays ? Number(values.trainingDays) : null,
+        commercialTerms: snapshot ? commercialTermsPayload(snapshot, terms.notes) : null,
       });
 
-      await callEdgeFunction("register-student", body, { requireAuth: true });
+      const result = await callEdgeFunction<{ student_id?: string | null; commercial_terms_error?: string | null }>(
+        "register-student",
+        body,
+        { requireAuth: true },
+      );
 
-      toast({
-        title: "Aluno cadastrado",
-        description:
-          audience === "veterano"
-            ? "Cadastro aprovado. Plano e pagamento aguardam definição pela equipe."
-            : needsCardConfirm
-              ? "Cadastro aprovado. Pagamento aguarda conferência do administrador."
-              : "Cadastro aprovado cadastralmente. Financeiro segue as regras do plano.",
-      });
+      if (result.commercial_terms_error) {
+        toast({
+          title: "Aluno cadastrado sem plano",
+          description: `As condições não foram aplicadas: ${result.commercial_terms_error}. Use “Vincular plano”.`,
+          variant: "destructive",
+        });
+      } else {
+        if (terms.settlement === "monthly_in_person" && result.student_id) {
+          const { error } = await (supabase as unknown as {
+            rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+          }).rpc("activate_in_person_monthly_enrollment", {
+            _student_id: result.student_id,
+            _today: brazilCivilDate(new Date()),
+          });
+          if (error) throw new Error(error.message);
+        }
+        toast({
+          title: "Aluno cadastrado",
+          description:
+            audience === "veterano"
+              ? "Cadastro aprovado. Plano e pagamento aguardam definição pela equipe."
+              : snapshot?.recurring
+                ? "Cadastro aprovado. Boleto mensal conforme as condições definidas."
+                : "Cadastro aprovado. Pagamento aguarda conferência do administrador.",
+        });
+      }
       onOpenChange(false);
       onCreated();
     } catch (err) {
@@ -354,8 +284,6 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
     }
   };
 
-  const noActivePlans = isNewStudent && !loadingPlans && plans.length === 0;
-  const showCreditInstallments = paymentMethod === "cartao_credito";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -556,33 +484,12 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
                 />
 
                 {isNewStudent ? (
-                  <FormField
-                    control={form.control}
-                    name="planId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sr-only">Plano</FormLabel>
-                        {loadingPlans ? (
-                          <p className="text-sm text-muted-foreground">Carregando planos...</p>
-                        ) : noActivePlans ? (
-                          <p className="text-sm text-muted-foreground">Nenhum plano disponível.</p>
-                        ) : (
-                          <NewStudentPlanAccordion
-                            plans={plans}
-                            value={field.value}
-                            onChange={(planId) => {
-                              field.onChange(planId);
-                              form.setValue("paymentMethod", undefined);
-                              form.setValue("installments", "1");
-                            }}
-                          />
-                        )}
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  loadingPlans ? (
+                    <p className="text-sm text-muted-foreground">Carregando planos...</p>
+                  ) : (
+                    <CommercialTermsFields form={terms} idPrefix="new-student" />
+                  )
                 ) : null}
-
                 {isVeteran ? (
                   <FormField
                     control={form.control}
@@ -614,92 +521,6 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
                   />
                 ) : null}
 
-                {isNewStudent && selectedPlanId ? (
-                  <>
-                    <FormField
-                      control={form.control}
-                      name="paymentMethod"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Forma de pagamento</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Selecione" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {paymentMethodOptions.map((method) => (
-                                <SelectItem key={method} value={method}>
-                                  {NEW_STUDENT_PAYMENT_LABELS[method] ?? method}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {needsCardConfirm ? (
-                            <p className="text-xs text-muted-foreground">
-                              Fica em aguardando conferência até “Pagamento aprovado”.
-                            </p>
-                          ) : null}
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    {showCreditInstallments ? (
-                      <FormField
-                        control={form.control}
-                        name="installments"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Parcelas</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value || "1"}>
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                {Array.from(
-                                  {
-                                    length: Math.max(
-                                      1,
-                                      Number(selectedPlan?.max_installments ?? 12),
-                                    ),
-                                  },
-                                  (_, i) => i + 1,
-                                ).map((n) => (
-                                  <SelectItem key={n} value={String(n)}>
-                                    {n}x
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    ) : null}
-
-                    {installmentInfo ? (
-                      <div className="rounded-xl border border-border bg-secondary/40 p-3 text-sm space-y-1">
-                        <p>
-                          Total: <strong>{formatCurrency(installmentInfo.total)}</strong>
-                        </p>
-                        <p>
-                          {installmentInfo.installments}x de {formatCurrency(installmentInfo.parcel)}
-                        </p>
-                        {installmentInfo.months.length > 0 ? (
-                          <p className="text-xs text-muted-foreground">
-                            Após confirmação:{" "}
-                            {installmentInfo.months.map(formatCoverageMonthLabel).join(", ")}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-
                 <p className="text-xs text-muted-foreground">
                   Conta de acesso: senha aleatória no servidor. O aluno usa “Esqueci minha senha”.
                 </p>
@@ -707,7 +528,7 @@ export function AdminNewStudentDialog({ open, onOpenChange, academyId, onCreated
                 <Button
                   type="submit"
                   className="w-full gradient-primary text-primary-foreground"
-                  disabled={submitting || !registrationAudience || (isNewStudent && (loadingPlans || noActivePlans))}
+                  disabled={submitting || !registrationAudience || (isNewStudent && (loadingPlans || !terms.snapshot))}
                 >
                   {submitting ? "Cadastrando..." : "Cadastrar aluno"}
                 </Button>

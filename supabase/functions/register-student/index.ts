@@ -55,12 +55,52 @@ type RegisterBody = {
   members?: FamilyWizardMember[] | null;
   /** When true, caller must be academy admin; cadastral approve + single approval WA. */
   admin_created?: boolean;
+  /** Admin only: commercial terms applied via approve_enrollment_with_terms right after creation. */
+  commercial_terms?: Record<string, unknown> | null;
 };
+
+const COMMERCIAL_TERM_KEYS = [
+  "_mode",
+  "_plan_id",
+  "_payment_method",
+  "_installments",
+  "_contracted_total",
+  "_starts_on",
+  "_due_day",
+  "_notes",
+  "_plan_name",
+  "_weekly_frequency",
+  "_duration_months",
+] as const;
+
+function parseCommercialTerms(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const source = raw as Record<string, unknown>;
+  const terms: Record<string, unknown> = {};
+  for (const key of COMMERCIAL_TERM_KEYS) terms[key] = source[key] ?? null;
+  if (terms._mode !== "custom" && terms._mode !== "official") return null;
+  return terms;
+}
 
 function generateSecurePassword(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function applyAdminCommercialTerms(
+  adminClient: Awaited<ReturnType<typeof requireAdmin>>["supabase"] | null,
+  studentId: string,
+  terms: Record<string, unknown>,
+): Promise<string | null> {
+  // The registration is already committed: a failure here keeps the student and
+  // lets the admin define the plan afterwards instead of leaving orphan rows.
+  if (!adminClient) return "Somente administrador pode definir condições comerciais.";
+  const { error } = await adminClient.rpc("approve_enrollment_with_terms", {
+    _student_id: studentId,
+    ...terms,
+  });
+  return error ? error.message : null;
 }
 
 async function applyAdminCadastralApproval(
@@ -292,11 +332,14 @@ Deno.serve(async (req) => {
     const whatsapp = normalizeWhatsapp(String(body.whatsapp ?? ""));
     const adminCreated = body.admin_created === true;
     let adminUserId: string | null = null;
+    let adminClient: Awaited<ReturnType<typeof requireAdmin>>["supabase"] | null = null;
+    const commercialTerms = adminCreated ? parseCommercialTerms(body.commercial_terms) : null;
     if (adminCreated) {
       const authHeader = req.headers.get("Authorization") ?? "";
       try {
         const admin = await requireAdmin(authHeader);
         adminUserId = admin.userId;
+        adminClient = admin.supabase;
         const { data: profile } = await admin.supabase
           .from("profiles")
           .select("academy_id")
@@ -519,7 +562,7 @@ Deno.serve(async (req) => {
           { status: 400, headers },
         );
       }
-    } else if (!publicSignup && !planId && !isFamilyWizard) {
+    } else if (!publicSignup && !planId && !isFamilyWizard && !commercialTerms) {
       return new Response(JSON.stringify({ error: "Selecione um plano desejado." }), {
         status: 400,
         headers,
@@ -624,7 +667,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (!publicSignup && isFamilyWizard && !planId) {
+    if (!publicSignup && isFamilyWizard && !planId && !commercialTerms) {
       return new Response(JSON.stringify({ error: "Selecione um plano familiar." }), {
         status: 400,
         headers,
@@ -852,7 +895,7 @@ Deno.serve(async (req) => {
             _image_contact: imageConsent ? String(imageConsent.contact ?? "") : null,
             _image_legal_authority: imageConsent?.legal_authority_confirmed === true,
             _image_term_version: imageConsent ? String(imageConsent.term_version ?? "") : null,
-            _image_origin: "inscricao_publica",
+            _image_origin: adminCreated ? "cadastro_administrativo" : "inscricao_publica",
           },
         );
 
@@ -884,6 +927,10 @@ Deno.serve(async (req) => {
           result.responsible_student_id ||
           (Array.isArray(result.member_student_ids) ? result.member_student_ids[0] : null) ||
           null;
+
+        const commercialTermsError = commercialTerms && notifyStudentId
+          ? await applyAdminCommercialTerms(adminClient, String(notifyStudentId), commercialTerms)
+          : null;
 
         let whatsappInfo;
         if (adminCreated && adminUserId && notifyStudentId) {
@@ -922,9 +969,11 @@ Deno.serve(async (req) => {
               : "Seu cadastro foi realizado com sucesso! A administração da Faith Brothers entrará em contato para definir seu plano e as condições de pagamento.",
             email,
             student_id: result.responsible_student_id ?? null,
+            notify_student_id: notifyStudentId,
             family_group_id: result.family_group_id,
             member_count: result.member_count,
             admin_created: adminCreated,
+            commercial_terms_error: commercialTermsError,
             whatsapp: whatsappInfo,
           }),
           { headers },
@@ -969,7 +1018,7 @@ Deno.serve(async (req) => {
           _image_contact: imageConsent ? String(imageConsent.contact ?? "") : null,
           _image_legal_authority: imageConsent?.legal_authority_confirmed === true,
           _image_term_version: imageConsent ? String(imageConsent.term_version ?? "") : null,
-          _image_origin: "inscricao_publica",
+          _image_origin: adminCreated ? "cadastro_administrativo" : "inscricao_publica",
         },
       );
 
@@ -985,6 +1034,10 @@ Deno.serve(async (req) => {
       if (!studentId) {
         throw new Error("Não foi possível criar o registro do aluno");
       }
+
+      const commercialTermsError = commercialTerms
+        ? await applyAdminCommercialTerms(adminClient, String(studentId), commercialTerms)
+        : null;
 
       let whatsappInfo;
       if (adminCreated && adminUserId) {
@@ -1025,6 +1078,7 @@ Deno.serve(async (req) => {
           email,
           student_id: studentId,
           admin_created: adminCreated,
+          commercial_terms_error: commercialTermsError,
           whatsapp: whatsappInfo,
         }),
         { headers },

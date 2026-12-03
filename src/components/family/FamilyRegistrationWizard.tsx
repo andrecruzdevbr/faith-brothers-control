@@ -53,6 +53,10 @@ import {
 } from "@/lib/family-wizard";
 import { supabase } from "@/integrations/supabase/client";
 import { useImageConsentCollection } from "@/hooks/useImageConsentCollection";
+import { CommercialTermsFields, commercialTermsPayload, useCommercialTermsForm } from "@/components/CommercialTermsFields";
+import { CUSTOM_FAMILY_PLAN_LABEL } from "@/lib/plan-picker";
+import { PAYMENT_METHOD_LABELS } from "@/lib/commercial-terms";
+import { brazilCivilDate } from "@/lib/in-person-monthly";
 
 type AcademyOption = {
   id: string;
@@ -127,6 +131,14 @@ export function FamilyRegistrationWizard({
 
   const [paymentMethod, setPaymentMethod] = useState<PrepaidPaymentMethod | "">("");
   const [installments, setInstallments] = useState("1");
+  const [customPlan, setCustomPlan] = useState(false);
+  const customTerms = useCommercialTermsForm({
+    plans: [],
+    isFamily: true,
+    customOnly: true,
+    resetKey: adminCreated ? academyId : null,
+  });
+  const customSnapshot = adminCreated && customPlan ? customTerms.snapshot : null;
 
   const [members, setMembers] = useState<FamilyWizardMemberDraft[]>([]);
   const [memberFormOpen, setMemberFormOpen] = useState(false);
@@ -307,6 +319,7 @@ export function FamilyRegistrationWizard({
   const validateStepPlan = (): string | null => {
     if (!academyId) return "Selecione a academia.";
     if (!adminCreated) return null;
+    if (customPlan) return null;
     if (familyModel == null) return "Escolha o modelo do Plano Familiar (1, 2 ou 3).";
     if (familyDays == null) return "Escolha quantos dias por semana.";
     if (!planId || !selectedPlan) {
@@ -329,7 +342,7 @@ export function FamilyRegistrationWizard({
     const check = validateFamilyWizardMembers(members, {
       responsibleTrains,
       financialResponsibleName: fullName,
-      expectedPractitionerCount: adminCreated ? coveredPractitioners ?? undefined : undefined,
+      expectedPractitionerCount: adminCreated && !customPlan ? coveredPractitioners ?? undefined : undefined,
       requireFrequency: adminCreated,
       requireImageConsent: !adminCreated && collection.data === true,
       requireOwnGuardian: !adminCreated,
@@ -340,6 +353,9 @@ export function FamilyRegistrationWizard({
 
   const validateStepPayment = (): string | null => {
     if (!adminCreated) return null;
+    if (customPlan) {
+      return customTerms.snapshot ? null : customTerms.previewError ?? "Informe o valor combinado e a forma de pagamento.";
+    }
     if (machinePlan && !paymentMethod) return "Selecione a forma de pagamento.";
     if (installmentPreview?.error) return installmentPreview.error;
     return null;
@@ -498,7 +514,7 @@ export function FamilyRegistrationWizard({
     }
 
     let resolvedInstallments = 1;
-    if (machinePlan && paymentMethod && selectedPlan) {
+    if (!customSnapshot && machinePlan && paymentMethod && selectedPlan) {
       const resolved = resolveInstallments({
         paymentMethod,
         requestedInstallments: Number(installments || 1),
@@ -529,7 +545,10 @@ export function FamilyRegistrationWizard({
 
     setSubmitting(true);
     try {
-      await callEdgeFunction(
+      const result = await callEdgeFunction<{
+        notify_student_id?: string | null;
+        commercial_terms_error?: string | null;
+      }>(
         "register-student",
         {
           contract_type: "familiar",
@@ -539,12 +558,13 @@ export function FamilyRegistrationWizard({
           whatsapp: normalizeWhatsapp(whatsapp),
           ...(adminCreated ? {} : { password }),
           academy_id: academyId,
-          plan_id: adminCreated ? planId : null,
+          plan_id: adminCreated && !customSnapshot ? planId : null,
           birth_date: birthDate,
           guardian_name: isMinor(birthDate) ? guardianName.trim() || null : null,
           billing_tax_id: normalizeTaxId(billingTaxId),
-          payment_method: adminCreated && machinePlan ? paymentMethod : null,
-          installments: adminCreated && machinePlan ? resolvedInstallments : null,
+          payment_method: adminCreated && !customSnapshot && machinePlan ? paymentMethod : null,
+          installments: adminCreated && !customSnapshot && machinePlan ? resolvedInstallments : null,
+          ...(customSnapshot ? { commercial_terms: commercialTermsPayload(customSnapshot, customTerms.notes) } : {}),
           financial_responsible_email: null,
           financial_responsible_name: fullName.trim(),
           financial_responsible_phone: normalizeWhatsapp(whatsapp),
@@ -575,11 +595,28 @@ export function FamilyRegistrationWizard({
         { requireAuth: adminCreated },
       );
       if (adminCreated) {
-        toast({
-          title: "Família cadastrada",
-          description:
-            "Cadastro aprovado cadastralmente. Pagamento (se houver) continua em etapa separada.",
-        });
+        if (result.commercial_terms_error) {
+          toast({
+            title: "Família cadastrada sem plano",
+            description: `As condições não foram aplicadas: ${result.commercial_terms_error}. Use “Vincular plano”.`,
+            variant: "destructive",
+          });
+        } else {
+          if (customSnapshot && customTerms.settlement === "monthly_in_person" && result.notify_student_id) {
+            const { error } = await (supabase as unknown as {
+              rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+            }).rpc("activate_in_person_monthly_enrollment", {
+              _student_id: result.notify_student_id,
+              _today: brazilCivilDate(new Date()),
+            });
+            if (error) throw new Error(error.message);
+          }
+          toast({
+            title: "Família cadastrada",
+            description:
+              "Cadastro aprovado cadastralmente. Pagamento (se houver) continua em etapa separada.",
+          });
+        }
         onSuccess?.();
       } else {
         toast({
@@ -828,7 +865,18 @@ export function FamilyRegistrationWizard({
             </Select>
           </div>
 
-          {!adminCreated ? null : selectedPlan && familyModel != null && familyDays != null ? (
+          {!adminCreated ? null : customPlan ? (
+            <div className="rounded-xl border border-border p-4 space-y-2">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Plano selecionado</p>
+              <p className="font-medium">{CUSTOM_FAMILY_PLAN_LABEL}</p>
+              <p className="text-sm text-muted-foreground">
+                Valor combinado, frequência e vigência são definidos na etapa de pagamento.
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCustomPlan(false)}>
+                Alterar plano
+              </Button>
+            </div>
+          ) : selectedPlan && familyModel != null && familyDays != null ? (
             <div className="rounded-xl border border-border p-4 space-y-2">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Plano selecionado</p>
               <p className="font-medium">Plano Familiar {familyModel}</p>
@@ -912,6 +960,27 @@ export function FamilyRegistrationWizard({
               ) : null}
                 </>
               )}
+              {adminCreated ? (
+                <div className="space-y-2">
+                  <Label>Condição negociada</Label>
+                  <button
+                    type="button"
+                    disabled={!academyId}
+                    onClick={() => {
+                      setCustomPlan(true);
+                      setFamilyModel(null);
+                      setFamilyDays(null);
+                      setPlanId("");
+                    }}
+                    className="w-full rounded-xl border border-border px-4 py-3 text-left transition-colors hover:border-primary/40"
+                  >
+                    <p className="font-medium">{CUSTOM_FAMILY_PLAN_LABEL}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Valor combinado fora do catálogo oficial.
+                    </p>
+                  </button>
+                </div>
+              ) : null}
             </>
           )}
         </div>
@@ -1228,7 +1297,9 @@ export function FamilyRegistrationWizard({
           <p className="text-sm">
             <span className="text-muted-foreground">WhatsApp:</span> {whatsapp}
           </p>
-          {machinePlan ? (
+          {customPlan ? (
+            <CommercialTermsFields form={customTerms} idPrefix="family-wizard" />
+          ) : machinePlan ? (
             <>
               <div className="space-y-1.5">
                 <Label>Forma de pagamento</Label>
@@ -1309,10 +1380,25 @@ export function FamilyRegistrationWizard({
           {adminCreated ? (
           <p>
             <span className="text-muted-foreground">Plano:</span>{" "}
-            {selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—"}
+            {customSnapshot
+              ? `${CUSTOM_FAMILY_PLAN_LABEL}: ${customSnapshot.planName}`
+              : selectedPlan ? formatPlanOptionLabel(selectedPlan) : "—"}
           </p>
           ) : null}
-          {adminCreated ? (
+          {customSnapshot ? (
+          <>
+          <p>
+            <span className="text-muted-foreground">Valor combinado:</span>{" "}
+            {formatCurrency(customSnapshot.contractedTotal)}
+            {customSnapshot.recurring ? " por mês" : " (não multiplica por integrante)"}
+          </p>
+          <p>
+            <span className="text-muted-foreground">Forma de pagamento:</span>{" "}
+            {PAYMENT_METHOD_LABELS[customSnapshot.paymentMethod] ?? customSnapshot.paymentMethod}
+            {customSnapshot.paymentMethod === "cartao_credito" ? ` · ${customSnapshot.installments}x` : ""}
+          </p>
+          </>
+          ) : adminCreated ? (
           <>
           <p className="text-xs text-muted-foreground">
             Valor do pacote: {formatCurrency(totalAmount)} (não multiplica por integrante).
@@ -1351,7 +1437,7 @@ export function FamilyRegistrationWizard({
               ))}
             </ul>
           </div>
-          {adminCreated ? (
+          {adminCreated && !customSnapshot ? (
           <p>
             <span className="text-muted-foreground">Valor total do contrato:</span>{" "}
             {formatCurrency(totalAmount)}

@@ -102,20 +102,33 @@ describe("seletor de planos familiares", () => {
   });
 });
 
-describe("diálogo de condições comerciais", () => {
-  const dialog = read("src/components/EnrollmentCommercialDialog.tsx");
+describe("condições comerciais compartilhadas", () => {
+  const fields = read("src/components/CommercialTermsFields.tsx");
+  const adminPaths = {
+    approval: read("src/components/EnrollmentCommercialDialog.tsx"),
+    planEditor: read("src/components/StudentPlanEditor.tsx"),
+    veteran: read("src/components/VeteranPeriodDialog.tsx"),
+    newStudent: read("src/components/AdminNewStudentDialog.tsx"),
+    familyWizard: read("src/components/family/FamilyRegistrationWizard.tsx"),
+  };
 
-  it("reutiliza a funcionalidade personalizada existente, sem nova RPC", () => {
-    expect(dialog).toContain("buildCustomCommercialSnapshot");
-    expect(dialog).toContain('rpc("approve_enrollment_with_terms"');
-    expect(dialog).not.toContain("Plano oficial\n");
+  it("reutiliza a funcionalidade personalizada existente", () => {
+    expect(fields).toContain("buildCustomCommercialSnapshot");
+    expect(adminPaths.approval).toContain('"approve_enrollment_with_terms"');
+    expect(adminPaths.planEditor).toContain('"define_student_commercial_terms"');
+    expect(adminPaths.veteran).toContain('"define_student_commercial_terms"');
+  });
+
+  it.each(Object.entries(adminPaths))("o caminho administrativo %s usa o formulário compartilhado", (_name, source) => {
+    expect(source).toContain("useCommercialTermsForm(");
+    expect(source).toContain("<CommercialTermsFields");
   });
 
   it("só mostra os campos negociados e a forma de pagamento no momento certo", () => {
-    expect(dialog).toContain('{mode === "custom" ? (');
-    expect(dialog).toContain("{conditionsReady ? (");
-    expect(dialog.indexOf("{conditionsReady ? (")).toBeLessThan(dialog.indexOf("Forma de pagamento</Label>"));
-    expect(dialog.indexOf("CommercialPlanPicker")).toBeLessThan(dialog.indexOf("Forma de pagamento</Label>"));
+    expect(fields).toContain('{mode === "custom" ? (');
+    expect(fields).toContain("{form.conditionsReady ? (");
+    expect(fields.indexOf("{form.conditionsReady ? (")).toBeLessThan(fields.indexOf("Forma de pagamento</Label>"));
+    expect(fields.indexOf("<CommercialPlanPicker")).toBeLessThan(fields.indexOf("Forma de pagamento</Label>"));
   });
 });
 

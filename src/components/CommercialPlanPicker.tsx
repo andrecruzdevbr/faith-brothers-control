@@ -56,33 +56,36 @@ function PlanOptionDetails({ plan }: { plan: CatalogPlanRef }) {
 export function CommercialPlanPicker({ groups, value, onChange, customLabel, emptyMessage, ariaLabel }: Props) {
   const customSelected = value === CUSTOM_PLAN_OPTION;
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="max-h-[46vh] min-w-0 space-y-4 overflow-y-auto pr-1">
-      {groups.length === 0 && emptyMessage ? (
-        <p className="rounded-lg border border-border bg-secondary/30 p-3 text-sm text-muted-foreground">{emptyMessage}</p>
-      ) : null}
-      {groups.map((group) => (
-        <section key={group.key} aria-label={group.label} className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h3>
-          <div className="space-y-2">
-            {group.plans.map((plan) => {
-              const selected = value === plan.id;
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-plan-id={plan.id}
-                  className={optionClass(selected)}
-                  onClick={() => onChange(plan.id)}
-                >
-                  <PlanOptionDetails plan={plan} />
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+    <div role="radiogroup" aria-label={ariaLabel} className="min-w-0 space-y-4">
+      {/* The negotiated option stays outside the scrolling catalog so it is always visible. */}
+      <div className="max-h-[40vh] min-w-0 space-y-4 overflow-y-auto pr-1">
+        {groups.length === 0 && emptyMessage ? (
+          <p className="rounded-lg border border-border bg-secondary/30 p-3 text-sm text-muted-foreground">{emptyMessage}</p>
+        ) : null}
+        {groups.map((group) => (
+          <section key={group.key} aria-label={group.label} className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</h3>
+            <div className="space-y-2">
+              {group.plans.map((plan) => {
+                const selected = value === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    data-plan-id={plan.id}
+                    className={optionClass(selected)}
+                    onClick={() => onChange(plan.id)}
+                  >
+                    <PlanOptionDetails plan={plan} />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
       <section aria-label="Valor combinado" className="space-y-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Condição negociada</h3>
         <button

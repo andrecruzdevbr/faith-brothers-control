@@ -22,6 +22,9 @@ import {
 import { formatCurrency } from "@/lib/api";
 import { PREPAID_PAYMENT_METHOD_LABELS, type PrepaidPaymentMethod } from "@/lib/prepaid-contracts";
 import { useToast } from "@/hooks/use-toast";
+import { CommercialTermsFields, commercialTermsArgs, useCommercialTermsForm } from "@/components/CommercialTermsFields";
+import { brazilCivilDate } from "@/lib/in-person-monthly";
+import { CUSTOM_INDIVIDUAL_PLAN_LABEL, CUSTOM_PLAN_OPTION } from "@/lib/plan-picker";
 
 type Props = {
   student: {
@@ -35,7 +38,7 @@ type Props = {
 
 export function VeteranPeriodDialog({ student, onDone }: Props) {
   const { toast } = useToast();
-  const [period, setPeriod] = useState<BillingPeriodChoice | "">("");
+  const [period, setPeriod] = useState<BillingPeriodChoice | typeof CUSTOM_PLAN_OPTION | "">("");
   const [monthlyPayment, setMonthlyPayment] = useState<MonthlyPaymentOption>("boleto");
   const [paymentMethod, setPaymentMethod] = useState<PrepaidPaymentMethod>("cartao_credito");
   const [installments, setInstallments] = useState("1");
@@ -45,6 +48,15 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
 
   const trainingDays = student.requested_training_days;
   const daysOk = validateVeteranTrainingDays(trainingDays);
+  const isCustom = period === CUSTOM_PLAN_OPTION;
+  const customInitial = useMemo(() => ({ weeklyFrequency: trainingDays ?? null }), [trainingDays]);
+  const customForm = useCommercialTermsForm({
+    plans: [],
+    isFamily: false,
+    customOnly: true,
+    initial: customInitial,
+    resetKey: student.id,
+  });
 
   useEffect(() => {
     const load = async () => {
@@ -93,7 +105,7 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
   }, [student.academy_id, student.id, toast]);
 
   const matchedPlan = useMemo(() => {
-    if (!period || !daysOk) return null;
+    if (!period || period === CUSTOM_PLAN_OPTION || !daysOk) return null;
     return matchVeteranPlan({
       plans,
       trainingDays: trainingDays as VeteranTrainingDays,
@@ -107,19 +119,58 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
   );
 
   useEffect(() => {
-    if (period && configuredPeriods.length > 0 && !configuredPeriods.includes(period)) {
+    if (period && period !== CUSTOM_PLAN_OPTION && configuredPeriods.length > 0 && !configuredPeriods.includes(period)) {
       setPeriod("");
     }
   }, [period, configuredPeriods]);
 
-  const awaitingPrice = !!period && daysOk && !matchedPlan && !loadingPlans;
-  const noConfiguredPlans = !loadingPlans && daysOk && configuredPeriods.length === 0;
+  const awaitingPrice = !!period && !isCustom && daysOk && !matchedPlan && !loadingPlans;
+  const noConfiguredPlans = !loadingPlans && !isCustom && daysOk && configuredPeriods.length === 0;
   const isPrepaidPeriod =
     period === "trimestral" || period === "semestral" || period === "anual";
   const isMensal = period === "mensal";
   const monthlyOptions = paymentMethodsForVeteranMonthly();
 
+  const onConfirmCustom = async () => {
+    const snapshot = customForm.snapshot;
+    if (!snapshot) return;
+    setSubmitting(true);
+    try {
+      const db = supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+      };
+      const { error } = await db.rpc("define_student_commercial_terms", commercialTermsArgs(student.id, snapshot, customForm.notes));
+      if (error) throw new Error(error.message);
+      if (customForm.settlement === "monthly_in_person") {
+        const { error: monthlyError } = await db.rpc("activate_in_person_monthly_enrollment", {
+          _student_id: student.id,
+          _today: brazilCivilDate(new Date()),
+        });
+        if (monthlyError) throw new Error(monthlyError.message);
+      }
+      toast({
+        title: "Plano personalizado definido",
+        description: snapshot.recurring
+          ? "Aluno ativo. Boleto mensal com o valor combinado."
+          : "Aguardando confirmação do pagamento pelo administrador.",
+      });
+      onDone();
+    } catch (e) {
+      toast({
+        title: "Não foi possível definir o plano",
+        description: e instanceof Error ? e.message : "Tente novamente.",
+        variant: "destructive",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const onConfirm = async () => {
+    if (isCustom) {
+      await onConfirmCustom();
+      return;
+    }
     if (!period) {
       toast({ title: "Selecione o plano", variant: "destructive" });
       return;
@@ -189,8 +240,8 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
         <Label>Plano</Label>
         <Select
           value={period || undefined}
-          onValueChange={(v) => setPeriod(v as BillingPeriodChoice)}
-          disabled={loadingPlans || configuredPeriods.length === 0}
+          onValueChange={(v) => setPeriod(v as BillingPeriodChoice | typeof CUSTOM_PLAN_OPTION)}
+          disabled={loadingPlans}
         >
           <SelectTrigger>
             <SelectValue
@@ -198,8 +249,8 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
                 loadingPlans
                   ? "Carregando..."
                   : configuredPeriods.length === 0
-                    ? "Nenhum plano oficial disponível"
-                    : "Mensal / Trimestral / Semestral / Anual"
+                    ? "Nenhum plano oficial — use o personalizado"
+                    : "Mensal / Trimestral / Semestral / Anual ou personalizado"
               }
             />
           </SelectTrigger>
@@ -209,6 +260,7 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
                 {BILLING_PERIOD_LABELS[key]}
               </SelectItem>
             ))}
+            <SelectItem value={CUSTOM_PLAN_OPTION}>{CUSTOM_INDIVIDUAL_PLAN_LABEL}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -243,6 +295,8 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
           {VETERAN_AWAITING_PRICE_MESSAGE}
         </p>
       ) : null}
+
+      {isCustom ? <CommercialTermsFields form={customForm} idPrefix={"veteran-" + student.id} /> : null}
 
       {isMensal && matchedPlan ? (
         <div className="space-y-2">
@@ -320,7 +374,7 @@ export function VeteranPeriodDialog({ student, onDone }: Props) {
 
       <Button
         className="w-full"
-        disabled={submitting || !period || !matchedPlan || loadingPlans}
+        disabled={submitting || !period || loadingPlans || (isCustom ? !customForm.snapshot : !matchedPlan)}
         onClick={() => void onConfirm()}
       >
         {submitting || loadingPlans ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

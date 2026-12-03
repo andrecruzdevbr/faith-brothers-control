@@ -22,11 +22,15 @@ export type AdminNewStudentPayloadInput = {
   paymentMethod?: string | null;
   installments?: number | null;
   trainingDays?: number | null;
+  /** Arguments of approve_enrollment_with_terms (without _student_id), applied right after creation. */
+  commercialTerms?: Record<string, unknown> | null;
 };
 
 /** Body for register-student with admin_created (password omitted → edge generates secure random). */
 export function buildAdminRegisterStudentBody(input: AdminNewStudentPayloadInput): Record<string, unknown> {
   const isVeteran = input.registrationAudience === "veterano";
+  const commercialTerms = isVeteran ? null : input.commercialTerms ?? null;
+  const direct = !isVeteran && !commercialTerms;
   return {
     admin_created: true,
     full_name: input.fullName.trim(),
@@ -37,14 +41,15 @@ export function buildAdminRegisterStudentBody(input: AdminNewStudentPayloadInput
     birth_date: input.birthDate,
     guardian_name: input.guardianName?.trim() || null,
     registration_audience: input.registrationAudience,
-    plan_id: isVeteran ? null : input.planId,
-    payment_method: isVeteran ? null : input.paymentMethod,
+    plan_id: direct ? input.planId : null,
+    payment_method: direct ? input.paymentMethod : null,
     installments:
-      isVeteran || !input.paymentMethod || input.paymentMethod === "boleto"
+      !direct || !input.paymentMethod || input.paymentMethod === "boleto"
         ? null
         : input.installments ?? 1,
     requested_training_days: isVeteran ? input.trainingDays ?? null : null,
     contract_type: "individual",
+    ...(commercialTerms ? { commercial_terms: commercialTerms } : {}),
   };
 }
 

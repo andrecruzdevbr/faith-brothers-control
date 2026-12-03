@@ -88,7 +88,15 @@ Depois da publicação, acompanhar o deployment, o login administrativo/aluno e 
 - Autorização de imagem: coleta DESLIGADA em produção (nenhuma academia habilitada). A ativação depende da confirmação do conteúdo do termo pela administração da academia, via `set_image_consent_collection`.
 - Backup pós-publicação: `faith-brothers-prod-20261203-post-publish.dump.age` e `faith-brothers-prod-sql-20261203-post-publish.tar.gz.age` (63 migrações, inclui as tabelas de autorização de imagem; descriptografia e `pg_restore` validados). Chave `age` fora do repositório, com ACL restrita ao operador.
 - Pendência do operador: copiar os arquivos `.age` para armazenamento fora desta máquina e guardar a chave `age` em local separado.
-## Atualiza��o complementar (2026-12-03) � padroniza��o dos cadastros
-- Commit publicado: `28f4efe` em `main` (Vercel Production: success). Edge Function `register-student` implantada em produ��o (sem novas migra��es).
-- Cadastros p�blico adulto, menor e familiar: v�nculo autom�tico com a Faith Brothers (validado no backend), sem seletor de academia nem textos de plano/pagamento ou revis�o jur�dica; respons�vel legal (nome completo, *) obrigat�rio para menores no frontend e no backend, reaproveitado no termo de imagem e reutiliz�vel entre menores da mesma fam�lia.
-- Coleta de autoriza��o de imagem continua desativada por padr�o; nenhuma altera��o de dados ou de pre�os/planos.
+## Atualização complementar (2026-12-03) — padronização dos cadastros
+- Commit publicado: `28f4efe` em `main` (Vercel Production: success). Edge Function `register-student` implantada em produção (sem novas migrações).
+- Cadastros público adulto, menor e familiar: vínculo automático com a Faith Brothers (validado no backend), sem seletor de academia nem textos de plano/pagamento ou revisão jurídica; responsável legal (nome completo, *) obrigatório para menores no frontend e no backend, reaproveitado no termo de imagem e reutilizável entre menores da mesma família.
+- Coleta de autorização de imagem continua desativada por padrão; nenhuma alteração de dados ou de preços/planos.
+
+## Atualização (2026-12-03) — plano personalizado em todos os caminhos administrativos
+- Causa: "Vincular/Alterar plano" (`StudentPlanEditor`) usava uma lista única de planos, sem a opção personalizada; "Novo aluno" (individual e familiar) e "Definir modalidade" do veterano também só aceitavam plano do catálogo.
+- Correção: formulário comercial único (`CommercialTermsFields`) reutilizado na aprovação, em Vincular/Alterar plano, no Novo aluno, no cadastro familiar administrativo e na modalidade do veterano. Individual mostra só planos individuais por vigência; familiar mostra só os planos que cobrem a quantidade de integrantes; a opção personalizada fica sempre visível e as condições de pagamento aparecem depois de definido o plano.
+- Migração `20261203200000_admin_define_commercial_terms.sql` (somente funções): `define_student_commercial_terms` (admin) reaproveitada por `approve_enrollment_with_terms`; termos aplicados anteriores ficam `superseded`; `update_student_plan`/`approve_student_plan_change` limpam o valor combinado; cadastros administrativos sem plano de catálogo não disparam a trava de coleta de imagem do cadastro público.
+- Backup: `faith-brothers-prod-20261203-custom-plan.dump.age` e `faith-brothers-prod-sql-20261203-custom-plan.tar.gz.age` (descriptografia e `pg_restore` validados; cópia em `D:\FaithBrothers_Backups\custom-plan-20261203`). Migração aplicada antes numa restauração isolada (`--network none`): dados idênticos antes/depois e teste funcional com `ROLLBACK`.
+- Homologação: todos os caminhos validados na interface (individual e familiar, persistência conferida no banco); nenhuma cobrança criada e nenhuma mensagem enviada (`WHATSAPP_SEND_ENABLED=false`).
+- Ordem: backup -> `db push` da migração -> deploy de `register-student` (`--no-verify-jwt`) -> push de `main` (Vercel).

@@ -149,6 +149,7 @@ const Alunos = () => {
     id: string;
     name: string;
     planId: string | null;
+    hasPlan: boolean;
   } | null>(null);
   const [birthStudent, setBirthStudent] = useState<{
     id: string;
@@ -606,12 +607,13 @@ const Alunos = () => {
                                   id: aluno.id,
                                   name: aluno.full_name,
                                   planId: aluno.plan_id,
+                                  hasPlan: !!aluno.plan_id || contractedMonthly > 0,
                                 })
                               }
                             >
                               <Wallet className="h-3 w-3" />
                               {isAdmin
-                                ? aluno.plan_id
+                                ? aluno.plan_id || contractedMonthly > 0
                                   ? "Alterar plano"
                                   : "Vincular plano"
                                 : "Solicitar mudança"}
@@ -901,11 +903,11 @@ const Alunos = () => {
       </Dialog>
 
       <Dialog open={!!planStudent} onOpenChange={(open) => !open && setPlanStudent(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={isAdmin ? "max-w-2xl" : "max-w-md"}>
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="pr-8">
               {isAdmin
-                ? planStudent?.planId
+                ? planStudent?.hasPlan
                   ? "Alterar plano"
                   : "Vincular plano"
                 : "Solicitar mudança de plano"}{" "}
