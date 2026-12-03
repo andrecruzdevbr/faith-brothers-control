@@ -132,6 +132,32 @@ describe("monthly boleto XOR cartão", () => {
     expect(paid.paymentMethodLabel).toMatch(/cartão/i);
   });
 
+  it("contrato negociado quitado não fica aguardando definição", () => {
+    const view = buildStudentPlanSituationView({
+      status: "ativo",
+      approved_at: "2026-08-01T12:00:00Z",
+      payment_review_status: "confirmado",
+      registration_audience: "new_student",
+      plan: null,
+      contract: {
+        starts_on: "2026-08-01",
+        ends_on: "2027-01-31",
+        weekly_frequency: 3,
+        total_amount: 900,
+        payment_method: "cartao_credito",
+        payment_status: "pago",
+        contract_status: "ativo",
+        duration_months: 6,
+      },
+      coverageMonths: ["2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01", "2027-01-01"].map(
+        (reference_month) => ({ reference_month, status: "pago" }),
+      ),
+    });
+    expect(view.planLabel).toBe("Plano negociado");
+    expect(view.coverageCountLabel).toBe("6 meses");
+    expect(view.financialLabel).toBe("Confirmado");
+  });
+
   it("registration_approved and payment_confirmed remain separate idempotent keys", () => {
     const sid = "student-1";
     const approved = buildRegistrationApprovedIdempotencyKey(sid);

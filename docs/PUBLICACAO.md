@@ -50,6 +50,16 @@ Produção `wojqjxtaqjasnfhbotxi` não recebeu nenhuma delas.
 
 `20261202180300` restringe `image_consent_display_status` e já está registrada em homologação. Reexecutar o arquivo só substitui a função. Produção não recebeu essa alteração. `20261202180600` só substitui a função de abertura da mensalidade presencial. `20261202180700` acrescenta `recorded_seq` e faz a manifestação vigente seguir essa sequência, sem apagar autorizações já gravadas. As três precisam entrar nessa ordem.
 
+## Restauração
+
+1. Restaurar o backup em um projeto Supabase vazio, nunca por cima de `wojqjxtaqjasnfhbotxi`.
+2. Conferir a listagem de alunos, contratos, pagamentos e autorizações de imagem antes de qualquer outra escrita.
+3. Se a publicação já tiver ocorrido e precisar voltar, usar o rollback abaixo. Ele não apaga meses quitados.
+
+## Monitoramento
+
+Depois da publicação, acompanhar o deployment, o login de um usuário fictício e a ausência de cobrança ou mensagem nova. Interromper ao primeiro sinal da lista abaixo. Não há cron novo nesta versão: os workflows existentes continuam recusando o projeto de homologação.
+
 ## Interromper se
 
 - O ref do projeto não for o esperado.

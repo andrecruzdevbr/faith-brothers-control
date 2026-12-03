@@ -200,6 +200,8 @@ export function buildStudentPlanSituationView(
     planLabel = String(input.plan.name);
   } else if (!input.approved_at) {
     planLabel = "Cadastro em análise";
+  } else if (paid) {
+    planLabel = "Plano negociado";
   } else {
     planLabel = "Aguardando definição";
   }

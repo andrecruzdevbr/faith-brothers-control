@@ -171,16 +171,16 @@ const MeuFinanceiro = () => {
           <div className="flex justify-between gap-4">
             <span className="text-muted-foreground">Plano atual</span>
             <span className="text-foreground font-medium text-right">
-              {formatPlanCurrentLabel(
-                planInfo
-                  ? {
-                      name: planInfo.name,
-                      monthly_price: Number(student?.contracted_monthly_amount) > 0
-                        ? Number(student.contracted_monthly_amount)
-                        : planInfo.monthly_price,
-                    }
-                  : null,
-              )}
+              {planInfo
+                ? formatPlanCurrentLabel({
+                    name: planInfo.name,
+                    monthly_price: Number(student?.contracted_monthly_amount) > 0
+                      ? Number(student.contracted_monthly_amount)
+                      : planInfo.monthly_price,
+                  })
+                : Number(student?.contracted_total_amount) > 0
+                  ? "Plano negociado"
+                  : "Sem plano"}
             </span>
           </div>
           <div className="flex justify-between">
