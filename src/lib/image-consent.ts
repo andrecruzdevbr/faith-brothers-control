@@ -131,6 +131,42 @@ export type StoredConsent = {
   validatedAt?: string | null;
 };
 
+export function buildStoredConsentFromRows(
+  latest: {
+    id: string;
+    decision: string;
+    actor_role: string;
+    verification_status: string;
+    created_at: string;
+  } | null | undefined,
+  events: ReadonlyArray<{
+    consent_id?: string | null;
+    event_type: string;
+    created_at: string;
+  }>,
+): StoredConsent | null {
+  if (!latest) return null;
+  const revokedAt =
+    events.find((event) => event.consent_id === latest.id && event.event_type === "revogacao")?.created_at ?? null;
+  const validatedAt =
+    events.find((event) => event.consent_id === latest.id && event.event_type === "validacao_identidade")?.created_at ?? null;
+  const verificationStatus: ImageConsentVerification =
+    latest.verification_status === "autenticado" || latest.verification_status === "validado_admin"
+      ? latest.verification_status
+      : validatedAt
+        ? "validado_admin"
+        : "pendente_validacao";
+  return {
+    id: latest.id,
+    decision: latest.decision === "autorizado" ? "autorizado" : "nao_autorizado",
+    actorRole: latest.actor_role === "responsavel" ? "responsavel" : "aluno",
+    verificationStatus,
+    createdAt: latest.created_at,
+    revokedAt,
+    validatedAt,
+  };
+}
+
 export function currentConsentRow<T extends { recorded_seq?: number | string | null }>(rows: readonly T[]): T | null {
   if (rows.length === 0) return null;
   return [...rows].sort((left, right) => {

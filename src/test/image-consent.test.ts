@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildConsentPdf } from "@/lib/consent-pdf";
 import {
   ADULT_IMAGE_CONSENT_BODY,
+  buildStoredConsentFromRows,
   consentBlocksEnrollment,
   consentDisplayStatus,
   currentConsentRow,
@@ -153,5 +154,26 @@ describe("image consent", () => {
     expect(sql).toContain("is_admin_of_academy");
     expect(sql).toContain("service_role");
     expect(sql).toContain("profile_user_id");
+  });
+
+  it("derives validado_admin and revogacao from image_consent_events consistently with SQL status", () => {
+    const row = {
+      id: "c-1",
+      decision: "nao_autorizado",
+      actor_role: "responsavel",
+      verification_status: "pendente_validacao",
+      created_at: "2026-12-03T01:00:00Z",
+    };
+    const validated = buildStoredConsentFromRows(row, [
+      { consent_id: "c-1", event_type: "validacao_identidade", created_at: "2026-12-03T01:05:00Z" },
+    ]);
+    expect(validated?.verificationStatus).toBe("validado_admin");
+    expect(consentDisplayStatus({ latest: validated, birthDate: "2014-05-10" }).status).toBe("NÃO AUTORIZADO");
+
+    const revoked = buildStoredConsentFromRows(row, [
+      { consent_id: "c-1", event_type: "validacao_identidade", created_at: "2026-12-03T01:05:00Z" },
+      { consent_id: "c-1", event_type: "revogacao", created_at: "2026-12-03T01:10:00Z" },
+    ]);
+    expect(consentDisplayStatus({ latest: revoked, birthDate: "2014-05-10" }).status).toBe("REVOGADO");
   });
 });

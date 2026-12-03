@@ -11,13 +11,13 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { buildConsentPdf, downloadConsentPdf } from "@/lib/consent-pdf";
 import {
+  buildStoredConsentFromRows,
   consentDisplayStatus,
   currentConsentRow,
   consentStatusClass,
   type ImageConsentActorRole,
   type ImageConsentDecision,
   type ImageConsentVerification,
-  type StoredConsent,
 } from "@/lib/image-consent";
 import { formatAgeDisplay } from "@/lib/student-age";
 
@@ -92,19 +92,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
   });
 
   const latest = currentConsentRow(data?.consents ?? []);
-  const revokedAt = latest
-    ? data?.events.find((event) => event.consent_id === latest.id && event.event_type === "revogacao")?.created_at
-    : null;
-  const stored: StoredConsent | null = latest
-    ? {
-        id: latest.id,
-        decision: latest.decision,
-        actorRole: latest.actor_role,
-        verificationStatus: latest.verification_status,
-        createdAt: latest.created_at,
-        revokedAt,
-      }
-    : null;
+  const stored = buildStoredConsentFromRows(latest, data?.events ?? []);
   const display = consentDisplayStatus({ latest: stored, birthDate: student?.birth_date });
 
   const run = async (title: string, action: () => Promise<{ error: { message: string } | null; data?: unknown }>) => {
@@ -146,7 +134,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
               <p><span className="text-muted-foreground">Responsável legal:</span> {latest?.actor_role === "responsavel" ? latest.actor_name : student.guardian_name || "—"}</p>
               <p><span className="text-muted-foreground">Manifestação:</span> {latest ? new Date(latest.created_at).toLocaleString("pt-BR") : "—"}</p>
               <p><span className="text-muted-foreground">Versão:</span> {latest?.term_version ?? "—"}</p>
-              <p><span className="text-muted-foreground">Verificação:</span> {latest?.verification_status ?? "sem registro"}</p>
+              <p><span className="text-muted-foreground">Verificação:</span> {stored?.verificationStatus ?? "sem registro"}</p>
             </div>
             {display.conservativeReason ? <p className="text-xs text-muted-foreground">{display.conservativeReason}</p> : null}
             {latest ? (
@@ -174,7 +162,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
                     termBody: latest.term_text,
                     termVersion: latest.term_version,
                     recordedAt: latest.created_at,
-                    verificationLabel: latest.verification_status,
+                    verificationLabel: stored?.verificationStatus ?? latest.verification_status,
                     integrityId: latest.content_hash,
                   });
                   downloadConsentPdf(`autorizacao-imagem-${latest.id}.pdf`, bytes);
@@ -217,7 +205,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
               <Button
                 type="button"
                 variant="outline"
-                disabled={!latest || latest.verification_status === "validado_admin"}
+                disabled={!latest || stored?.verificationStatus === "validado_admin" || stored?.verificationStatus === "autenticado"}
                 onClick={() => void run("Validação registrada", () =>
                   (supabase as unknown as {
                     rpc: (fn: string, args: Record<string, string>) => Promise<{ data: unknown; error: { message: string } | null }>;

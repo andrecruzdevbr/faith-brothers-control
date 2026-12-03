@@ -28,7 +28,7 @@ import {
   type CommercialSnapshot,
   type SupportedPaymentMethod,
 } from "@/lib/commercial-terms";
-import { consentDisplayStatus, currentConsentRow, type StoredConsent } from "@/lib/image-consent";
+import { buildStoredConsentFromRows, consentDisplayStatus, currentConsentRow } from "@/lib/image-consent";
 import { brazilCivilDate, settlementKind } from "@/lib/in-person-monthly";
 import { formatAgeDisplay } from "@/lib/student-age";
 
@@ -140,19 +140,29 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
         .select("id, decision, actor_role, verification_status, created_at, recorded_seq")
         .eq("student_id", student.id)
         .order("recorded_seq", { ascending: false });
+      const eventResult = await consentClient
+        .from("image_consent_events")
+        .select("consent_id, event_type, created_at, recorded_seq")
+        .eq("student_id", student.id)
+        .order("recorded_seq", { ascending: false });
       const row = currentConsentRow(consentResult.data ?? []);
-      const latest: StoredConsent | null = row
-        ? {
-            id: String(row.id),
-            decision: row.decision === "autorizado" ? "autorizado" : "nao_autorizado",
-            actorRole: row.actor_role === "responsavel" ? "responsavel" : "aluno",
-            verificationStatus: row.verification_status === "validado_admin" || row.verification_status === "autenticado"
-              ? row.verification_status
-              : "pendente_validacao",
-            createdAt: String(row.created_at),
-          }
-        : null;
-      setConsentLabel(consentDisplayStatus({ latest, birthDate: student.birth_date }).status);
+      const stored = buildStoredConsentFromRows(
+        row
+          ? {
+              id: String(row.id),
+              decision: String(row.decision),
+              actor_role: String(row.actor_role),
+              verification_status: String(row.verification_status),
+              created_at: String(row.created_at),
+            }
+          : null,
+        (eventResult.data ?? []).map((event) => ({
+          consent_id: event.consent_id,
+          event_type: String(event.event_type),
+          created_at: String(event.created_at),
+        })),
+      );
+      setConsentLabel(consentDisplayStatus({ latest: stored, birthDate: student.birth_date }).status);
     })();
   }, [open, student]);
 

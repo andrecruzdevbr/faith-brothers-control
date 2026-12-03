@@ -44,7 +44,7 @@ import {
 } from "@/lib/plans";
 import { formatAgeDisplay, formatBirthDateDisplay, getAgeYears } from "@/lib/student-age";
 import { needsAdminCommercialDefinition } from "@/lib/commercial-terms";
-import { consentDisplayStatus, consentStatusClass, currentConsentRow } from "@/lib/image-consent";
+import { buildStoredConsentFromRows, consentDisplayStatus, consentStatusClass, currentConsentRow } from "@/lib/image-consent";
 import { EnrollmentCommercialDialog } from "@/components/EnrollmentCommercialDialog";
 import { ImageConsentAdminPanel } from "@/components/ImageConsentAdminPanel";
 import type { Enums } from "@/integrations/supabase/types";
@@ -275,20 +275,26 @@ const Alunos = () => {
       for (const id of studentIds) {
         const latest = currentConsentRow((consents.data ?? []).filter((row) => row.student_id === id));
         const student = students.find((row) => row.id === id);
-        const revoked = latest
-          ? (events.data ?? []).find((event) => event.consent_id === latest.id && event.event_type === "revogacao")
-          : null;
-        map.set(id, consentDisplayStatus({
-          latest: latest
+        const stored = buildStoredConsentFromRows(
+          latest
             ? {
                 id: latest.id,
-                decision: latest.decision as "autorizado" | "nao_autorizado",
-                actorRole: latest.actor_role as "aluno" | "responsavel",
-                verificationStatus: latest.verification_status as "pendente_validacao" | "autenticado" | "validado_admin",
-                createdAt: latest.created_at,
-                revokedAt: revoked?.created_at ?? null,
+                decision: latest.decision,
+                actor_role: latest.actor_role,
+                verification_status: latest.verification_status,
+                created_at: latest.created_at,
               }
             : null,
+          (events.data ?? [])
+            .filter((event) => event.student_id === id)
+            .map((event) => ({
+              consent_id: event.consent_id,
+              event_type: event.event_type,
+              created_at: event.created_at,
+            })),
+        );
+        map.set(id, consentDisplayStatus({
+          latest: stored,
           birthDate: student?.birth_date,
         }).status);
       }

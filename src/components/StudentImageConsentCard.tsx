@@ -6,12 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { ImageConsentFields, emptyImageConsentForm } from "@/components/ImageConsentFields";
 import {
   IMAGE_CONSENT_VERSION,
+  buildStoredConsentFromRows,
   consentDisplayStatus,
   validateConsentSubmission,
-  type ImageConsentActorRole,
-  type ImageConsentDecision,
-  type ImageConsentVerification,
-  type StoredConsent,
 } from "@/lib/image-consent";
 import { isMinor } from "@/lib/student-age";
 
@@ -24,7 +21,7 @@ export function StudentImageConsentCard({ studentId, birthDate, studentName }: P
   const [saving, setSaving] = useState(false);
   const minor = Boolean(birthDate) && isMinor(birthDate);
 
-  const { data: latest } = useQuery({
+  const { data: consentState } = useQuery({
     queryKey: ["own-image-consent", studentId],
     queryFn: async () => {
       const db = supabase as unknown as {
@@ -32,45 +29,49 @@ export function StudentImageConsentCard({ studentId, birthDate, studentName }: P
           select: (columns: string) => {
             eq: (column: string, value: string) => {
               order: (column: string, options: { ascending: boolean }) => {
-                limit: (count: number) => {
-                  maybeSingle: () => Promise<{
-                    data: {
-                      id: string;
-                      decision: ImageConsentDecision;
-                      actor_role: ImageConsentActorRole;
-                      verification_status: ImageConsentVerification;
-                      created_at: string;
-                    } | null;
-                    error: { message: string } | null;
-                  }>;
-                };
+                limit: (count: number) => Promise<{
+                  data: Array<Record<string, string | null>> | null;
+                  error: { message: string } | null;
+                }>;
               };
             };
           };
         };
       };
-      const { data, error } = await db
+      const consentsRes = await db
         .from("student_image_consents")
         .select("id, decision, actor_role, verification_status, created_at, recorded_seq")
         .eq("student_id", studentId)
         .order("recorded_seq", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      return data;
+        .limit(1);
+      if (consentsRes.error) throw new Error(consentsRes.error.message);
+      const latestRow = consentsRes.data?.[0] ?? null;
+      if (!latestRow) return null;
+      const eventsRes = await db
+        .from("image_consent_events")
+        .select("consent_id, event_type, created_at, recorded_seq")
+        .eq("student_id", studentId)
+        .order("recorded_seq", { ascending: false })
+        .limit(20);
+      if (eventsRes.error) throw new Error(eventsRes.error.message);
+      return buildStoredConsentFromRows(
+        {
+          id: String(latestRow.id),
+          decision: String(latestRow.decision),
+          actor_role: String(latestRow.actor_role),
+          verification_status: String(latestRow.verification_status),
+          created_at: String(latestRow.created_at),
+        },
+        (eventsRes.data ?? []).map((event) => ({
+          consent_id: event.consent_id,
+          event_type: String(event.event_type),
+          created_at: String(event.created_at),
+        })),
+      );
     },
   });
 
-  const stored: StoredConsent | null = latest
-    ? {
-        id: latest.id,
-        decision: latest.decision as ImageConsentDecision,
-        actorRole: latest.actor_role as ImageConsentActorRole,
-        verificationStatus: latest.verification_status as ImageConsentVerification,
-        createdAt: latest.created_at,
-      }
-    : null;
-  const display = consentDisplayStatus({ latest: stored, birthDate });
+  const display = consentDisplayStatus({ latest: consentState ?? null, birthDate });
 
   const save = async () => {
     const error = validateConsentSubmission({
