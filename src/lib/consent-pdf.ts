@@ -3,50 +3,48 @@ import type { ConsentDisplayStatus } from "@/lib/image-consent";
 export type ConsentReceiptInput = {
   consentId: string;
   studentName: string;
+  studentId?: string | null;
   guardianName?: string | null;
   relationship?: string | null;
   decisionLabel: string;
-  displayStatus: ConsentDisplayStatus;
+  /** Situação atual (registro vigente) ou texto livre para registros históricos. */
+  displayStatus: ConsentDisplayStatus | string;
   termTitle: string;
   termBody: string;
   termVersion: string;
   recordedAt: string;
   verificationLabel: string;
   integrityId: string;
+  readConfirmed?: boolean;
+  recordedByName?: string | null;
+  recordedByRole?: string | null;
+  origin?: string | null;
 };
 
+const SPECIAL: Record<string, string> = {
+  "‘": "\\221", "’": "\\222", "“": "\\223", "”": "\\224",
+  "•": "\\225", "–": "\\226", "—": "\\227", "…": "\\205",
+};
+
+/** Codifica texto para WinAnsi (Latin-1 + pontuação tipográfica comum) em string de PDF. */
 function winAnsi(text: string): string {
-  const map: Record<string, string> = {
-    "á": "\\341", "à": "\\340", "â": "\\342", "ã": "\\343",
-    "é": "\\351", "ê": "\\352",
-    "í": "\\355",
-    "ó": "\\363", "ô": "\\364", "õ": "\\365",
-    "ú": "\\372",
-    "ç": "\\347",
-    "Á": "\\301", "À": "\\300", "Â": "\\302", "Ã": "\\303",
-    "É": "\\311", "Ê": "\\312",
-    "Í": "\\315",
-    "Ó": "\\323", "Ô": "\\324", "Õ": "\\325",
-    "Ú": "\\332",
-    "Ç": "\\307",
-    "º": "\\272", "ª": "\\252",
-    "—": "-", "–": "-",
-  };
   let out = "";
   for (const char of text) {
+    const code = char.charCodeAt(0);
     if (char === "\\") out += "\\\\";
     else if (char === "(") out += "\\(";
     else if (char === ")") out += "\\)";
-    else if (map[char]) out += map[char];
-    else if (char.charCodeAt(0) < 32 || char.charCodeAt(0) > 126) out += "?";
-    else out += char;
+    else if (SPECIAL[char]) out += SPECIAL[char];
+    else if (code >= 32 && code <= 126) out += char;
+    else if (code >= 160 && code <= 255) out += `\\${code.toString(8).padStart(3, "0")}`;
+    else out += "?";
   }
   return out;
 }
 
-function wrap(text: string, width = 92): string[] {
+function wrap(text: string, width = 90): string[] {
   const lines: string[] = [];
-  for (const paragraph of text.split(/\n/)) {
+  for (const paragraph of text.split(/\r?\n/)) {
     const words = paragraph.split(/\s+/).filter(Boolean);
     if (words.length === 0) {
       lines.push("");
@@ -55,8 +53,8 @@ function wrap(text: string, width = 92): string[] {
     let current = "";
     for (const word of words) {
       const next = current ? `${current} ${word}` : word;
-      if (next.length > width) {
-        if (current) lines.push(current);
+      if (next.length > width && current) {
+        lines.push(current);
         current = word;
       } else {
         current = next;
@@ -67,46 +65,74 @@ function wrap(text: string, width = 92): string[] {
   return lines;
 }
 
-/** Comprovante PDF simples. O identificador de integridade não é certificado digital. */
+function formatRecordedAt(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} (horário de Brasília) | UTC ${date.toISOString()}`;
+}
+
+const LINES_PER_PAGE = 54;
+
+/**
+ * Comprovante PDF reproduzindo o registro histórico original (texto integral, versão, decisão e hash).
+ * O identificador de integridade é o SHA-256 do texto do termo; não é certificado digital.
+ */
 export function buildConsentPdf(input: ConsentReceiptInput): Uint8Array {
-  const lines = [
+  const header = [
     "FAITH BROTHERS",
-    "Comprovante de manifestacao de uso de imagem",
+    "Comprovante de manifestação de uso de imagem",
     "",
-    "Este documento reproduz a decisao registrada. Nao e assinatura digital certificada.",
+    "Este documento reproduz o registro original. Não é assinatura digital certificada.",
     "",
-    `Identificador: ${input.consentId}`,
+    `Identificador único do registro: ${input.consentId}`,
     `Aluno: ${input.studentName}`,
-    input.guardianName ? `Responsavel legal: ${input.guardianName}` : "",
-    input.relationship ? `Vinculo: ${input.relationship}` : "",
-    `Decisao registrada: ${input.decisionLabel}`,
-    `Situacao: ${input.displayStatus}`,
-    `Verificacao: ${input.verificationLabel}`,
-    `Versao do termo: ${input.termVersion}`,
-    `Data e horario (registro): ${input.recordedAt}`,
-    `Identificador de integridade: ${input.integrityId}`,
+    input.studentId ? `Identificador do aluno: ${input.studentId}` : null,
+    input.guardianName ? `Responsável legal: ${input.guardianName}` : null,
+    input.relationship ? `Vínculo: ${input.relationship}` : null,
+    input.recordedByName
+      ? `Decisão registrada por: ${input.recordedByName}${input.recordedByRole ? ` (${input.recordedByRole})` : ""}`
+      : null,
+    input.origin ? `Origem do registro: ${input.origin}` : null,
+    `DECISÃO EXPRESSA: ${input.decisionLabel}`,
+    input.readConfirmed === false
+      ? "Leitura do termo: NÃO confirmada"
+      : "Leitura do termo: CONFIRMADA pelo declarante",
+    `Situação: ${input.displayStatus}`,
+    `Verificação: ${input.verificationLabel}`,
+    `Versão do documento: ${input.termVersion}`,
+    `Data e horário da manifestação: ${formatRecordedAt(input.recordedAt)}`,
+    `Hash de integridade (SHA-256 do texto integral do termo): ${input.integrityId}`,
     "",
     input.termTitle,
-    ...wrap(input.termBody),
-  ].filter((line) => line !== undefined);
+    "",
+  ].filter((line): line is string => line !== null);
 
-  const commands: string[] = ["BT", "/F1 11 Tf", "48 800 Td", "14 TL"];
-  let used = 0;
-  for (const line of lines) {
-    if (used > 48) break;
-    commands.push(`(${winAnsi(line)}) '`);
-    used += 1;
-  }
-  commands.push("ET");
-  const stream = `${commands.join("\n")}\n`;
+  const all = [...header.flatMap((line) => wrap(line, 90)), ...wrap(input.termBody)];
+  const pages: string[][] = [];
+  for (let i = 0; i < all.length; i += LINES_PER_PAGE) pages.push(all.slice(i, i + LINES_PER_PAGE));
+  if (pages.length === 0) pages.push([]);
 
+  const streams = pages.map((lines, index) => {
+    const commands: string[] = ["BT", "/F1 10 Tf", "48 800 Td", "13 TL"];
+    for (const line of lines) commands.push(`(${winAnsi(line)}) '`);
+    commands.push("ET");
+    commands.push("BT", "/F1 8 Tf", "48 24 Td", `(${winAnsi(`Registro ${input.consentId} - página ${index + 1} de ${pages.length}`)}) Tj`, "ET");
+    return `${commands.join("\n")}\n`;
+  });
+
+  // Objetos: 1 catálogo, 2 páginas, 3 fonte, depois (página, conteúdo) por página.
+  const pageObjId = (i: number) => 4 + i * 2;
   const objects = [
     "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
-    "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
-    `4 0 obj << /Length ${stream.length} >> stream\n${stream}endstream endobj\n`,
-    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj\n",
+    `2 0 obj << /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${pageObjId(i)} 0 R`).join(" ")}] >> endobj\n`,
+    "3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj\n",
   ];
+  streams.forEach((stream, i) => {
+    objects.push(
+      `${pageObjId(i)} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${pageObjId(i) + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj\n`,
+      `${pageObjId(i) + 1} 0 obj << /Length ${stream.length} >> stream\n${stream}endstream endobj\n`,
+    );
+  });
 
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [0];
@@ -121,6 +147,7 @@ export function buildConsentPdf(input: ConsentReceiptInput): Uint8Array {
     pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
   }
   pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  // Todos os caracteres do PDF são ASCII (acentos saem como escapes octais), logo 1 char = 1 byte.
   return new TextEncoder().encode(pdf);
 }
 
@@ -133,3 +160,4 @@ export function downloadConsentPdf(filename: string, bytes: Uint8Array) {
   anchor.click();
   URL.revokeObjectURL(url);
 }
+

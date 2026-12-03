@@ -30,6 +30,7 @@ type ConsentRow = {
   decision: ImageConsentDecision;
   term_version: string;
   term_text: string;
+  read_confirmed?: boolean;
   content_hash: string;
   verification_status: ImageConsentVerification;
   origin: string;
@@ -77,7 +78,7 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
       };
       const consents = await db
         .from("student_image_consents")
-        .select("id, actor_name, actor_role, relationship, decision, term_version, term_text, content_hash, verification_status, origin, created_at, recorded_seq")
+        .select("id, actor_name, actor_role, relationship, decision, term_version, term_text, read_confirmed, content_hash, verification_status, origin, created_at, recorded_seq")
         .eq("student_id", studentId)
         .order("recorded_seq", { ascending: false });
       if (consents.error) throw new Error(consents.error.message);
@@ -98,6 +99,31 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
   const stored = buildStoredConsentFromRows(latest, data?.events ?? []);
   const display = consentDisplayStatus({ latest: stored, birthDate: student?.birth_date });
 
+  const downloadReceipt = (row: ConsentRow) => {
+    if (!student) return;
+    const isCurrent = row.id === latest?.id;
+    const bytes = buildConsentPdf({
+      consentId: row.id,
+      studentName: student.full_name,
+      studentId: student.id,
+      guardianName: row.actor_role === "responsavel" ? row.actor_name : null,
+      relationship: row.relationship,
+      decisionLabel: row.decision === "autorizado" ? "AUTORIZO" : "NÃO AUTORIZO",
+      displayStatus: isCurrent ? display.status : "Registro histórico preservado (não é a manifestação vigente)",
+      termTitle: "TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM",
+      termBody: row.term_text,
+      termVersion: row.term_version,
+      recordedAt: row.created_at,
+      verificationLabel: isCurrent ? (stored?.verificationStatus ?? row.verification_status) : row.verification_status,
+      integrityId: row.content_hash,
+      readConfirmed: row.read_confirmed !== false,
+      recordedByName: row.actor_name,
+      recordedByRole: row.actor_role === "responsavel" ? "responsável legal" : "aluno",
+      origin: row.origin,
+    });
+    downloadConsentPdf(`autorizacao-imagem-${row.id}.pdf`, bytes);
+  };
+
   const run = async (title: string, action: () => Promise<{ error: { message: string } | null; data?: unknown }>) => {
     const { error, data: result } = await action();
     if (error) {
@@ -115,7 +141,7 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>TERMOS E AUTORIZAÇÕES</DialogTitle>
           <DialogDescription>
@@ -155,22 +181,7 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
                 variant="outline"
                 disabled={!latest}
                 onClick={() => {
-                  if (!latest) return;
-                  const bytes = buildConsentPdf({
-                    consentId: latest.id,
-                    studentName: student.full_name,
-                    guardianName: latest.actor_role === "responsavel" ? latest.actor_name : null,
-                    relationship: latest.relationship,
-                    decisionLabel: latest.decision === "autorizado" ? "AUTORIZO" : "NÃO AUTORIZO",
-                    displayStatus: display.status,
-                    termTitle: "TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM",
-                    termBody: latest.term_text,
-                    termVersion: latest.term_version,
-                    recordedAt: latest.created_at,
-                    verificationLabel: stored?.verificationStatus ?? latest.verification_status,
-                    integrityId: latest.content_hash,
-                  });
-                  downloadConsentPdf(`autorizacao-imagem-${latest.id}.pdf`, bytes);
+                  if (latest) downloadReceipt(latest);
                 }}
               >
                 Baixar comprovante
@@ -222,7 +233,25 @@ export function ImageConsentAdminPanel({ open, academyId, student, onOpenChange 
               </Button>
             </div>
             <div>
-              <p className="mb-1 font-medium">Histórico</p>
+              <p className="mb-1 font-medium">Manifestações registradas</p>
+              <ul className="space-y-1 text-xs">
+                {(data?.consents ?? []).map((row) => (
+                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2">
+                    <span>
+                      {new Date(row.created_at).toLocaleString("pt-BR")} — {row.decision === "autorizado" ? "AUTORIZO" : "NÃO AUTORIZO"}
+                      {" "}— registrado por {row.actor_name} ({row.actor_role === "responsavel" ? `responsável${row.relationship ? `, ${row.relationship}` : ""}` : "aluno"})
+                      {" "}— versão {row.term_version}{row.id === latest?.id ? " — vigente" : ""}
+                    </span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => downloadReceipt(row)}>
+                      PDF
+                    </Button>
+                  </li>
+                ))}
+                {(data?.consents.length ?? 0) === 0 ? <li className="text-muted-foreground">Nenhuma manifestação.</li> : null}
+              </ul>
+            </div>
+            <div>
+              <p className="mb-1 font-medium">Histórico de manifestações e revogações</p>
               <ul className="space-y-1 text-xs text-muted-foreground">
                 {(data?.events ?? []).map((event) => (
                   <li key={event.id}>

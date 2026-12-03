@@ -120,6 +120,50 @@ describe("image consent", () => {
     expect(text).toContain(hash);
   });
 
+  it("reproduces the full original term, decision, reading, recorder and hash across pages", async () => {
+    const longBody = Array.from({ length: 140 }, (_, i) => `Cláusula ${i + 1}: “texto” integral — ação.`).join("\n");
+    const hash = await sha256Hex(longBody);
+    const bytes = buildConsentPdf({
+      consentId: "consent-2",
+      studentName: "Bia Lima",
+      studentId: "student-2",
+      guardianName: "Carlos Lima",
+      relationship: "pai",
+      decisionLabel: "AUTORIZO",
+      displayStatus: "Registro histórico",
+      termTitle: "TERMO",
+      termBody: longBody,
+      termVersion: "v-test",
+      recordedAt: "2026-12-02T12:00:00.000Z",
+      verificationLabel: "validado_admin",
+      integrityId: hash,
+      readConfirmed: true,
+      recordedByName: "Carlos Lima",
+      recordedByRole: "responsável legal",
+      origin: "link_responsavel",
+    });
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toMatch(/\/Type \/Pages \/Count [3-9]/);
+    expect(text).toContain("Cl\\341usula 1:");
+    expect(text).toContain("Cl\\341usula 140:");
+    expect(text).toContain("AUTORIZO");
+    expect(text).toContain("CONFIRMADA");
+    expect(text).toContain("Carlos Lima");
+    expect(text).toContain("student-2");
+    expect(text).toContain("consent-2");
+    expect(text).toContain(hash);
+    expect(text).toContain("hor\\341rio de Bras\\355lia");
+  });
+
+  it("offers a PDF per preserved record in the admin panel history", () => {
+    const panel = readFileSync(
+      resolve(process.cwd(), "src/components/ImageConsentAdminPanel.tsx"),
+      "utf8",
+    );
+    expect(panel).toContain("downloadReceipt(row)");
+    expect(panel).toContain("Histórico de manifestações e revogações");
+  });
+
   it("picks the higher recorded sequence when timestamps match", () => {
     const older = { recorded_seq: 1, created_at: "2026-12-02T12:00:00.000Z" };
     const newer = { recorded_seq: 2, created_at: "2026-12-02T12:00:00.000Z" };
