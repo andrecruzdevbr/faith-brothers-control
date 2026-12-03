@@ -44,7 +44,7 @@ import {
 } from "@/lib/plans";
 import { formatAgeDisplay, formatBirthDateDisplay, getAgeYears } from "@/lib/student-age";
 import { needsAdminCommercialDefinition } from "@/lib/commercial-terms";
-import { consentDisplayStatus, consentStatusClass } from "@/lib/image-consent";
+import { consentDisplayStatus, consentStatusClass, currentConsentRow } from "@/lib/image-consent";
 import { EnrollmentCommercialDialog } from "@/components/EnrollmentCommercialDialog";
 import { ImageConsentAdminPanel } from "@/components/ImageConsentAdminPanel";
 import type { Enums } from "@/integrations/supabase/types";
@@ -261,19 +261,19 @@ const Alunos = () => {
       };
       const consents = await db
         .from("student_image_consents")
-        .select("id, student_id, decision, actor_role, verification_status, created_at")
+        .select("id, student_id, decision, actor_role, verification_status, created_at, recorded_seq")
         .in("student_id", studentIds)
-        .order("created_at", { ascending: false });
+        .order("recorded_seq", { ascending: false });
       const events = await db
         .from("image_consent_events")
-        .select("consent_id, student_id, event_type, created_at")
+        .select("consent_id, student_id, event_type, created_at, recorded_seq")
         .in("student_id", studentIds)
-        .order("created_at", { ascending: false });
+        .order("recorded_seq", { ascending: false });
       if (consents.error) throw new Error(consents.error.message);
       if (events.error) throw new Error(events.error.message);
       const map = new Map<string, string>();
       for (const id of studentIds) {
-        const latest = (consents.data ?? []).find((row) => row.student_id === id);
+        const latest = currentConsentRow((consents.data ?? []).filter((row) => row.student_id === id));
         const student = students.find((row) => row.id === id);
         const revoked = latest
           ? (events.data ?? []).find((event) => event.consent_id === latest.id && event.event_type === "revogacao")

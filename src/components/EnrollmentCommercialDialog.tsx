@@ -28,7 +28,7 @@ import {
   type CommercialSnapshot,
   type SupportedPaymentMethod,
 } from "@/lib/commercial-terms";
-import { consentDisplayStatus, type StoredConsent } from "@/lib/image-consent";
+import { consentDisplayStatus, currentConsentRow, type StoredConsent } from "@/lib/image-consent";
 import { brazilCivilDate, settlementKind } from "@/lib/in-person-monthly";
 import { formatAgeDisplay } from "@/lib/student-age";
 
@@ -137,10 +137,10 @@ export function EnrollmentCommercialDialog({ open, student, onOpenChange, onAppr
       };
       const consentResult = await consentClient
         .from("student_image_consents")
-        .select("id, decision, actor_role, verification_status, created_at")
+        .select("id, decision, actor_role, verification_status, created_at, recorded_seq")
         .eq("student_id", student.id)
-        .order("created_at", { ascending: false });
-      const row = consentResult.data?.[0];
+        .order("recorded_seq", { ascending: false });
+      const row = currentConsentRow(consentResult.data ?? []);
       const latest: StoredConsent | null = row
         ? {
             id: String(row.id),

@@ -35,6 +35,28 @@ export function isAlunoRole(roles: AppRole[]): boolean {
   return hasRole(roles, "aluno") && !isPanelUserRole(roles);
 }
 
+/** Keeps post-login navigation inside the app. Rejects protocol-relative and control-character paths. */
+export function safeInternalPath(value: unknown): string {
+  if (typeof value !== "string") return "/";
+  let path = value;
+  try {
+    path = decodeURIComponent(value);
+  } catch {
+    return "/";
+  }
+  if (
+    !path.startsWith("/")
+    || path.startsWith("//")
+    || path.includes("\\")
+    || path.includes("\t")
+    || path.includes("\n")
+    || path.includes("\r")
+  ) {
+    return "/";
+  }
+  return path;
+}
+
 export function getHomePath(roles: AppRole[]): string {
   if (isAcademyLimitedRole(roles)) return "/turmas";
   if (isStaffRole(roles)) return "/dashboard";

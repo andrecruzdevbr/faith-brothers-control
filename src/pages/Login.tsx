@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/hooks/use-toast";
-import { getHomePath } from "@/lib/access";
+import { getHomePath, safeInternalPath } from "@/lib/access";
 import { isValidWhatsapp } from "@/lib/whatsapp-auth";
 
 const loginSchema = z.object({
@@ -48,7 +48,7 @@ const Login = () => {
       await signInWithWhatsapp(values.whatsapp, values.password);
 
       const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
-      navigate(from ?? "/", { replace: true });
+      navigate(safeInternalPath(from), { replace: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erro desconhecido";
       const isInvalidCredentials = /invalid login credentials/i.test(message);

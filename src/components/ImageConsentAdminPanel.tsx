@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { buildConsentPdf, downloadConsentPdf } from "@/lib/consent-pdf";
 import {
   consentDisplayStatus,
+  currentConsentRow,
   consentStatusClass,
   type ImageConsentActorRole,
   type ImageConsentDecision,
@@ -32,6 +33,7 @@ type ConsentRow = {
   verification_status: ImageConsentVerification;
   origin: string;
   created_at: string;
+  recorded_seq?: number | string | null;
 };
 
 type EventRow = {
@@ -72,15 +74,15 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
       };
       const consents = await db
         .from("student_image_consents")
-        .select("id, actor_name, actor_role, relationship, decision, term_version, term_text, content_hash, verification_status, origin, created_at")
+        .select("id, actor_name, actor_role, relationship, decision, term_version, term_text, content_hash, verification_status, origin, created_at, recorded_seq")
         .eq("student_id", studentId)
-        .order("created_at", { ascending: false });
+        .order("recorded_seq", { ascending: false });
       if (consents.error) throw new Error(consents.error.message);
       const events = await db
         .from("image_consent_events")
-        .select("id, consent_id, event_type, actor_name, notes, created_at")
+        .select("id, consent_id, event_type, actor_name, notes, created_at, recorded_seq")
         .eq("student_id", studentId)
-        .order("created_at", { ascending: false });
+        .order("recorded_seq", { ascending: false });
       if (events.error) throw new Error(events.error.message);
       return {
         consents: (consents.data ?? []) as ConsentRow[],
@@ -89,7 +91,7 @@ export function ImageConsentAdminPanel({ open, student, onOpenChange }: Props) {
     },
   });
 
-  const latest = data?.consents[0] ?? null;
+  const latest = currentConsentRow(data?.consents ?? []);
   const revokedAt = latest
     ? data?.events.find((event) => event.consent_id === latest.id && event.event_type === "revogacao")?.created_at
     : null;

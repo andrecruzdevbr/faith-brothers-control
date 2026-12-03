@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessPath,
   getHomePath,
+  safeInternalPath,
   isAcademyLimitedRole,
   isAdminRole,
   isStaffRole,
@@ -81,6 +82,11 @@ describe("academy_limited basic academy info contract", () => {
       "asaas_environment_label",
     ] as const;
 
+    expect(safeInternalPath("/dashboard")).toBe("/dashboard");
+    expect(safeInternalPath("//evil.example")).toBe("/");
+    expect(safeInternalPath("/\\evil.example")).toBe("/");
+    expect(safeInternalPath("/%5Cevil.example")).toBe("/");
+    expect(safeInternalPath("https://evil.example")).toBe("/");
     expect(allowed).toHaveLength(6);
     for (const field of forbidden) {
       expect((allowed as readonly string[]).includes(field)).toBe(false);

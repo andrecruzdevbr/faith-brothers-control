@@ -6,6 +6,7 @@ import {
   ADULT_IMAGE_CONSENT_BODY,
   consentBlocksEnrollment,
   consentDisplayStatus,
+  currentConsentRow,
   consentSummary,
   imageConsentTerm,
   sha256Hex,
@@ -115,6 +116,22 @@ describe("image consent", () => {
     expect(text.startsWith("%PDF-1.4")).toBe(true);
     expect(text).toContain("Ana Souza");
     expect(text).toContain(hash);
+  });
+
+  it("picks the higher recorded sequence when timestamps match", () => {
+    const older = { recorded_seq: 1, created_at: "2026-12-02T12:00:00.000Z" };
+    const newer = { recorded_seq: 2, created_at: "2026-12-02T12:00:00.000Z" };
+    expect(currentConsentRow([older, newer])).toEqual(newer);
+    expect(currentConsentRow([newer, older])).toEqual(newer);
+  });
+
+  it("orders the live consent status by recorded sequence", () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), "supabase/migrations/20261202180700_image_consent_recorded_seq.sql"),
+      "utf8",
+    );
+    expect(sql).toContain("ORDER BY recorded_seq DESC");
+    expect(sql).toContain("_owner IS NULL OR _owner IS DISTINCT FROM auth.uid()");
   });
 
   it("keeps the consent status function limited to the student, staff, or service role", () => {

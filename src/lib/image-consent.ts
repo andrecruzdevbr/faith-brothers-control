@@ -131,6 +131,16 @@ export type StoredConsent = {
   validatedAt?: string | null;
 };
 
+export function currentConsentRow<T extends { recorded_seq?: number | string | null }>(rows: readonly T[]): T | null {
+  if (rows.length === 0) return null;
+  return [...rows].sort((left, right) => {
+    const leftSeq = left.recorded_seq == null || left.recorded_seq === "" ? null : Number(left.recorded_seq);
+    const rightSeq = right.recorded_seq == null || right.recorded_seq === "" ? null : Number(right.recorded_seq);
+    if (leftSeq != null && rightSeq != null && leftSeq !== rightSeq) return rightSeq - leftSeq;
+    return 0;
+  })[0];
+}
+
 export function consentDisplayStatus(input: {
   latest: StoredConsent | null;
   birthDate?: string | null;

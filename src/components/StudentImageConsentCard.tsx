@@ -51,9 +51,9 @@ export function StudentImageConsentCard({ studentId, birthDate, studentName }: P
       };
       const { data, error } = await db
         .from("student_image_consents")
-        .select("id, decision, actor_role, verification_status, created_at")
+        .select("id, decision, actor_role, verification_status, created_at, recorded_seq")
         .eq("student_id", studentId)
-        .order("created_at", { ascending: false })
+        .order("recorded_seq", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw new Error(error.message);
